@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LeanPlanner - Core Planning & CPM Gantt</title>
+  <meta name="description" content="Zero-install portable project management engine with WBS timeline, dual-bar Gantt, and Critical Path Method (CPM).">
+  <meta name="theme-color" content="#0f172a">
+  <meta property="og:title" content="LeanPlanner - Core Planning & CPM Gantt">
+  <meta property="og:description" content="Zero-install portable project management engine with WBS timeline, dual-bar Gantt, and Critical Path Method (CPM).">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="src/styles/app.css">
+</head>
+<body>
+
+  <!-- Top App Navigation & Actions -->
+  <header class="app-header">
+    <div class="brand-section">
+      <div class="brand-title">LeanPlanner</div>
+      <input type="text" id="project-title-input" class="project-name-input" value="Commercial Building &amp; Facility Construction" title="Click to rename project" />
+    </div>
+
+    <!-- Live Project KPI Metrics -->
+    <div class="kpi-bar">
+      <div class="kpi-item">
+        <span class="kpi-label">Tasks:</span>
+        <span class="kpi-val" id="kpi-total-tasks">-</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">Critical:</span>
+        <span class="kpi-val" id="kpi-crit-tasks" style="color:#dc2626;">-</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">Delayed:</span>
+        <span class="kpi-val" id="kpi-delayed-tasks">-</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">Projected Finish:</span>
+        <span class="kpi-val" id="kpi-finish-date" style="color:#2563eb;">-</span>
+      </div>
+    </div>
+
+    <!-- Toolbar Controls -->
+    <div class="toolbar-actions">
+      <!-- 5-Day / 7-Day Calendar Toggle -->
+      <button id="btn-calendar-toggle" class="btn" title="Toggle between 5-Day Work Week (skips weekends) and 7-Day Continuous Calendar">
+        📅 <strong>5-Day Work Week</strong>
+      </button>
+
+      <!-- Critical Path Toggle -->
+      <button id="btn-toggle-critical" class="btn" title="Highlight Critical Path (Zero Float Tasks)">
+        ⚡ Critical Path
+      </button>
+
+      <!-- Gantt Zoom Controls -->
+      <div class="btn-group" id="zoom-controls">
+        <button id="btn-zoom-out" class="btn" title="Zoom Out Timeline (Ctrl + Wheel Down or Ctrl + '-')" style="font-size:13px; font-weight:700; padding:5px 9px;">−</button>
+        <button class="btn btn-zoom" data-zoom="year" title="Year View (Multi-Year EPC Overview)">Year</button>
+        <button class="btn btn-zoom" data-zoom="month" title="Monthly Scale">Month</button>
+        <button class="btn btn-zoom" data-zoom="week" title="Weekly Scale">Week</button>
+        <button class="btn btn-zoom active" data-zoom="day" style="background:#2563eb; color:#ffffff;" title="Daily Scale">Day</button>
+        <button id="btn-zoom-in" class="btn" title="Zoom In Timeline (Ctrl + Wheel Up or Ctrl + '+')" style="font-size:13px; font-weight:700; padding:5px 9px;">+</button>
+        <button id="btn-zoom-fit" class="btn" title="Fit Entire Project to Window (Ctrl + 0)" style="border-left:1px solid #cbd5e1; font-weight:600;">Fit</button>
+      </div>
+
+      <!-- File & Demo Operations -->
+      <button id="btn-load-demo" class="btn" title="Load sample EPC Project">Demo</button>
+      <button id="btn-new-project" class="btn" title="Create Blank Schedule">New</button>
+      <button id="btn-open-json" class="btn" title="Open .plan.json file from your PC">Open</button>
+      <button id="btn-save-json" class="btn btn-primary" title="Save .plan.json file to your PC">Save</button>
+      <button id="btn-export-csv" class="btn" title="Export schedule to Microsoft Excel CSV">CSV</button>
+      <button id="btn-export-pdf" class="btn" title="Export schedule to Microsoft Planner style PDF">📄 PDF</button>
+      <input type="file" id="file-import-input" accept=".json,.plan.json" style="display:none;" />
+    </div>
+  </header>
+
+  <!-- Main Split Layout -->
+  <main class="main-workspace">
+    <!-- Left Pane: WBS Spreadsheet -->
+    <section class="pane-left" id="left-pane">
+      <div id="wbs-container" style="width:100%; height:100%;"></div>
+    </section>
+
+    <!-- Pane Divider (Draggable Resizer) -->
+    <div class="pane-resizer" id="pane-divider" title="Drag to resize WBS and Gantt panes"></div>
+
+    <!-- Right Pane: SVG Dual-Bar Gantt Timeline -->
+    <section class="pane-right" id="right-pane">
+      <div id="gantt-container" style="width:100%; height:100%;"></div>
+
+      <!-- Bottom Legend -->
+      <div class="legend-bar">
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:#0f172a; height:8px; border-radius:1px;"></div>
+          <span>Summary / Master</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:#64748b;"></div>
+          <span>Planned Baseline</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:#059669;"></div>
+          <span>Actual / On Track</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:#dc2626;"></div>
+          <span>Delayed / Slip</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:#2563eb;"></div>
+          <span>Ahead</span>
+        </div>
+        <div class="legend-item">
+          <span style="color:#7c3aed; font-size:12px;">◆</span>
+          <span>Milestone</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Notification Toasts -->
+  <div id="toast-container"></div>
+
+  <!-- Portable Zero-Install Scripts -->
+  <script src="src/lib/calendar.js"></script>
+  <script src="src/lib/scheduler.js"></script>
+  <script src="src/lib/storage.js"></script>
+  <script src="src/lib/pdf-export.js"></script>
+  <script src="src/components/wbs-table.js"></script>
+  <script src="src/components/gantt.js"></script>
+  <script src="src/app/main.js"></script>
+</body>
+</html>

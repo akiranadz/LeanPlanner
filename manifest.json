@@ -1,0 +1,16 @@
+{
+  "name": "LeanPlanner - Core Planning & CPM Gantt",
+  "short_name": "LeanPlanner",
+  "description": "Zero-install portable project management engine with WBS timeline, dual-bar Gantt, and Critical Path Method (CPM)",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
