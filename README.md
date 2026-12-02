@@ -1,8 +1,13 @@
-# LeanPlanner
+# LeanPlanner (`rev1.1`)
 
 > **A zero-install, lightweight core planning engine inspired by Microsoft Project & Oracle Primavera P6.**
 
 LeanPlanner delivers the high-value core functions of enterprise planning platforms—**WBS Timeline, Finish-to-Start (FS) Dependencies, Critical Path Method (CPM), Planned vs. Actual Dual-Bar Tracking, and 5-Day/7-Day Calendar Modes**—without the installation barriers, enterprise cost codes, or license servers.
+
+### What's New in `rev1.1`
+- **Pinned WBS Authoring Toolbar & Inline Insert:** `+ Task`, `◆ Milestone`, and `+ Section` are permanently pinned at the top of the WBS pane (`Alt+N` / `Alt+M` / `Alt+S`), plus per-row `+` insert-below and `↑`/`↓` reorder actions with automatic numeric predecessor remapping.
+- **Responsive Viewport & Pane Scaling:** Wrap-safe header toolbar, flex-driven workspace sizing (`100dvh`), live `window.resize` resync, `All Cols` / `Core Cols` toggle, and **Row Density** presets (`S` 36px / `M` 44px / `L` 54px).
+- **Sticky Gantt Timeline Header & Cursor-Centered Zoom:** Date scale stays fixed while scrolling vertically, `Ctrl+Wheel` / `+` / `−` zoom stays anchored to the cursor, multi-year projects auto-fit on load with safe SVG width caps, and the legend sits in a non-overlapping bottom status bar.
 
 ---
 

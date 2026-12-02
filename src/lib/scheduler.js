@@ -491,12 +491,68 @@
     return (task.plannedStart && todayStr > task.plannedStart) ? 'delayed' : 'not-started';
   }
 
+  /**
+   * Snapshot rowNumber -> taskId before inserting, deleting, or reordering tasks.
+   */
+  function snapshotRowMap(tasks) {
+    const rowToId = new Map();
+    if (!Array.isArray(tasks)) return rowToId;
+    tasks.forEach((t, idx) => {
+      rowToId.set(String(idx + 1), t.id);
+    });
+    return rowToId;
+  }
+
+  /**
+   * Remap numeric row-based predecessor references after task list mutation
+   * (insert, delete, or reorder) and prune references to deleted tasks.
+   */
+  function remapPredecessors(tasks, oldRowToId) {
+    if (!Array.isArray(tasks) || !oldRowToId) return tasks;
+
+    const newRowById = new Map();
+    tasks.forEach((t, idx) => {
+      newRowById.set(t.id, idx + 1);
+    });
+
+    tasks.forEach(t => {
+      if (!t.predecessors || typeof t.predecessors !== 'string') return;
+      const tokens = t.predecessors.split(/[,;]+/).map(s => s.trim()).filter(Boolean);
+      const updated = [];
+
+      tokens.forEach(tok => {
+        const match = tok.match(/^([a-zA-Z0-9_-]+?)((?:FS)?[+-]\d+|FS)?$/i);
+        if (!match) {
+          updated.push(tok);
+          return;
+        }
+        const target = match[1];
+        const suffix = match[2] || '';
+
+        if (/^\d+$/.test(target)) {
+          const origId = oldRowToId.get(target);
+          if (origId && newRowById.has(origId)) {
+            updated.push(`${newRowById.get(origId)}${suffix}`);
+          }
+        } else if (newRowById.has(target)) {
+          updated.push(`${target}${suffix}`);
+        }
+      });
+
+      t.predecessors = updated.join(', ');
+    });
+
+    return tasks;
+  }
+
   return {
     parsePredecessors,
     formatPredecessors,
     detectCycles,
     recalculateSchedule,
     getVisibleTasks,
-    determineTaskStatus
+    determineTaskStatus,
+    snapshotRowMap,
+    remapPredecessors
   };
 });

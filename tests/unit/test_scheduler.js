@@ -231,5 +231,28 @@ test('Scheduler: Full 37-task Commercial Construction schedule rolls up Master, 
   assert.strictEqual(t34.percentComplete, 20);
 });
 
+test('Scheduler: remapPredecessors updates numeric row references on insert, move, and delete', () => {
+  const tasks = [
+    { id: 'T1', name: 'A', predecessors: '' },
+    { id: 'T2', name: 'B', predecessors: '1' },
+    { id: 'T3', name: 'C', predecessors: '2FS+2' }
+  ];
+
+  // Insert a new task at row 1 -> T1 shifts to row 2, T2 to row 3, T3 to row 4
+  const mapBeforeInsert = Scheduler.snapshotRowMap(tasks);
+  tasks.splice(0, 0, { id: 'T0', name: 'Inserted', predecessors: '' });
+  Scheduler.remapPredecessors(tasks, mapBeforeInsert);
+
+  assert.strictEqual(tasks[2].predecessors, '2', 'T2 should still point to T1 (now row 2)');
+  assert.strictEqual(tasks[3].predecessors, '3FS+2', 'T3 should still point to T2 (now row 3) with lag preserved');
+
+  // Delete T2 (row 3) -> T3's dangling predecessor should be pruned cleanly
+  const mapBeforeDelete = Scheduler.snapshotRowMap(tasks);
+  tasks.splice(2, 1);
+  Scheduler.remapPredecessors(tasks, mapBeforeDelete);
+
+  assert.strictEqual(tasks[2].predecessors, '', 'Deleted predecessor reference should be pruned');
+});
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

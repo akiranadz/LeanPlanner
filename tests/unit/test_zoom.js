@@ -1,9 +1,10 @@
 /**
- * LeanPlanner - Gantt Timeline Zoom Engine Unit Tests
+ * LeanPlanner - Gantt Timeline Zoom & Scaling Unit Tests
+ * Imports and tests the actual GanttComponent directly.
  */
 
 const assert = require('assert');
-const Calendar = require('../../src/lib/calendar.js');
+const GanttChart = require('../../src/components/gantt.js');
 
 let passed = 0;
 let failed = 0;
@@ -20,62 +21,72 @@ function test(name, fn) {
   }
 }
 
-console.log('🧪 Running Gantt Zoom Unit Tests...\n');
+console.log('🧪 Running Gantt Zoom & Scaling Unit Tests...\n');
 
-const DAY_WIDTH_PRESETS = {
-  year: 3.5,
-  quarter: 7,
-  month: 12,
-  week: 24,
-  day: 48
-};
-
-function getClosestPreset(dayWidth) {
-  if (dayWidth >= 36) return 'day';
-  if (dayWidth >= 18) return 'week';
-  if (dayWidth >= 8) return 'month';
-  return 'year';
-}
-
-function calculateFit(totalDays, containerWidth) {
-  const availWidth = Math.max(300, containerWidth - 20);
-  return Math.min(60, Math.max(0.5, availWidth / totalDays));
+function createHeadlessGantt(totalDays, viewportWidth = 1000) {
+  const gantt = new GanttChart(null, { zoom: 'day' });
+  gantt.wrapper = {
+    clientWidth: viewportWidth,
+    scrollLeft: 0,
+    getBoundingClientRect: () => ({ left: 0, width: viewportWidth })
+  };
+  gantt.headerViewport = { scrollLeft: 0 };
+  gantt.totalDays = totalDays;
+  return gantt;
 }
 
 test('Zoom Presets: Day, Week, Month, and Year scale factors are well-ordered', () => {
-  assert.strictEqual(DAY_WIDTH_PRESETS.day > DAY_WIDTH_PRESETS.week, true);
-  assert.strictEqual(DAY_WIDTH_PRESETS.week > DAY_WIDTH_PRESETS.month, true);
-  assert.strictEqual(DAY_WIDTH_PRESETS.month > DAY_WIDTH_PRESETS.year, true);
+  const p = GanttChart.DAY_WIDTH_PRESETS;
+  assert.strictEqual(p.day > p.week, true);
+  assert.strictEqual(p.week > p.month, true);
+  assert.strictEqual(p.month > p.year, true);
 });
 
-test('Zoom Closest Preset Detection: Correctly classifies zoom levels', () => {
-  assert.strictEqual(getClosestPreset(48), 'day');
-  assert.strictEqual(getClosestPreset(36), 'day');
-  assert.strictEqual(getClosestPreset(24), 'week');
-  assert.strictEqual(getClosestPreset(18), 'week');
-  assert.strictEqual(getClosestPreset(12), 'month');
-  assert.strictEqual(getClosestPreset(8), 'month');
-  assert.strictEqual(getClosestPreset(3.5), 'year');
+test('Zoom Closest Preset Detection: Real GanttChart classifies zoom levels', () => {
+  const gantt = createHeadlessGantt(60);
+  gantt.dayWidth = 48;
+  assert.strictEqual(gantt.getClosestPreset(), 'day');
+  gantt.dayWidth = 28;
+  assert.strictEqual(gantt.getClosestPreset(), 'day');
+  gantt.dayWidth = 24;
+  assert.strictEqual(gantt.getClosestPreset(), 'week');
+  gantt.dayWidth = 12;
+  assert.strictEqual(gantt.getClosestPreset(), 'month');
+  gantt.dayWidth = 3.5;
+  assert.strictEqual(gantt.getClosestPreset(), 'year');
 });
 
-test('Zoom Fit Calculation: Adjusts 3-year EPC timeline (850 days) into viewport', () => {
-  const fitWidth = calculateFit(850, 1200); // 1200px screen
-  assert.strictEqual(fitWidth >= 0.5, true);
-  assert.strictEqual(fitWidth <= 60, true);
-  const totalRenderedWidth = 850 * fitWidth;
-  assert.strictEqual(totalRenderedWidth <= 1200, true, 'Fit width must fit within 1200px container');
+test('Zoom Fit Calculation: Fits 3-year schedule (850 days) cleanly into viewport and resets scroll', () => {
+  const gantt = createHeadlessGantt(850, 1200);
+  gantt.wrapper.scrollLeft = 450;
+  gantt.zoomFit();
+  assert.strictEqual(gantt.options.zoom, 'fit');
+  assert.strictEqual(gantt.wrapper.scrollLeft, 0);
+  assert.strictEqual(850 * gantt.dayWidth <= 1200, true, 'Fit timeline must stay inside 1200px viewport');
 });
 
-test('Zoom By Factor: Stepped factor scales accurately within bounds', () => {
-  let width = 48; // Day view
-  // Zoom out 3 times
-  width = Math.min(80, Math.max(1.5, width * 0.8));
-  assert.strictEqual(Math.round(width), 38);
-  width = Math.min(80, Math.max(1.5, width * 0.8));
-  assert.strictEqual(Math.round(width), 31);
-  width = Math.min(80, Math.max(1.5, width * 0.8));
-  assert.strictEqual(Math.round(width), 25);
-  assert.strictEqual(getClosestPreset(width), 'week');
+test('Zoom By Factor: Scrolls wrapper (not outer container) and preserves cursor anchor', () => {
+  const gantt = createHeadlessGantt(200, 1000);
+  gantt.setZoom('week'); // 24 px/day -> 4800px wide
+  gantt.wrapper.scrollLeft = 1000;
+  const beforeRatio = (500 + 1000) / (200 * gantt.dayWidth);
+
+  gantt.zoomByFactor(1.25, 500);
+  const afterRatio = (500 + gantt.wrapper.scrollLeft) / (200 * gantt.dayWidth);
+
+  assert.strictEqual(Math.abs(afterRatio - beforeRatio) < 0.01, true, 'Cursor anchor ratio should be preserved');
+});
+
+test('Safe SVG Width Cap: Prevents multi-year Day zoom from exceeding MAX_SVG_WIDTH', () => {
+  const gantt = createHeadlessGantt(1200, 1000);
+  gantt.setZoom('day');
+  assert.strictEqual(gantt.computeCanvasWidth() <= GanttChart.MAX_SVG_WIDTH, true);
+});
+
+test('Tooltip Security: escapeHtml neutralizes HTML/script payloads', () => {
+  const escaped = GanttChart.escapeHtml('<img src=x onerror=alert(1)> "test"');
+  assert.strictEqual(escaped.includes('<img'), false);
+  assert.strictEqual(escaped.includes('&lt;img'), true);
 });
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

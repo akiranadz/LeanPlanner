@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LeanPlanner - Core Planning & CPM Gantt</title>
+  <title>LeanPlanner - Core Planning &amp; CPM Gantt</title>
   <meta name="description" content="Zero-install portable project management engine with WBS timeline, dual-bar Gantt, and Critical Path Method (CPM).">
   <meta name="theme-color" content="#0f172a">
-  <meta property="og:title" content="LeanPlanner - Core Planning & CPM Gantt">
+  <meta property="og:title" content="LeanPlanner - Core Planning &amp; CPM Gantt">
   <meta property="og:description" content="Zero-install portable project management engine with WBS timeline, dual-bar Gantt, and Critical Path Method (CPM).">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -17,108 +17,120 @@
 
   <!-- Top App Navigation & Actions -->
   <header class="app-header">
-    <div class="brand-section">
-      <div class="brand-title">LeanPlanner</div>
-      <input type="text" id="project-title-input" class="project-name-input" value="Commercial Building &amp; Facility Construction" title="Click to rename project" />
+    <div class="header-left">
+      <div class="brand-section">
+        <span class="brand-title">LeanPlanner</span>
+        <span class="version-badge" title="LeanPlanner Revision 1.1">rev1.1</span>
+      </div>
+      <input type="text" id="project-title-input" class="project-name-input" value="Commercial Building &amp; Facility Construction" title="Click to rename project" aria-label="Project title" />
     </div>
 
     <!-- Live Project KPI Metrics -->
-    <div class="kpi-bar">
+    <div class="kpi-bar" aria-label="Project summary metrics">
       <div class="kpi-item">
-        <span class="kpi-label">Tasks:</span>
+        <span class="kpi-label">Tasks</span>
         <span class="kpi-val" id="kpi-total-tasks">-</span>
       </div>
       <div class="kpi-item">
-        <span class="kpi-label">Critical:</span>
-        <span class="kpi-val" id="kpi-crit-tasks" style="color:#dc2626;">-</span>
+        <span class="kpi-label">Critical</span>
+        <span class="kpi-val kpi-val-crit" id="kpi-crit-tasks">-</span>
       </div>
       <div class="kpi-item">
-        <span class="kpi-label">Delayed:</span>
+        <span class="kpi-label">Delayed</span>
         <span class="kpi-val" id="kpi-delayed-tasks">-</span>
       </div>
       <div class="kpi-item">
-        <span class="kpi-label">Projected Finish:</span>
-        <span class="kpi-val" id="kpi-finish-date" style="color:#2563eb;">-</span>
+        <span class="kpi-label">Finish</span>
+        <span class="kpi-val kpi-val-finish" id="kpi-finish-date">-</span>
       </div>
     </div>
 
     <!-- Toolbar Controls -->
     <div class="toolbar-actions">
-      <!-- 5-Day / 7-Day Calendar Toggle -->
       <button id="btn-calendar-toggle" class="btn" title="Toggle between 5-Day Work Week (skips weekends) and 7-Day Continuous Calendar">
-        📅 <strong>5-Day Work Week</strong>
+        5-Day Week
       </button>
 
-      <!-- Critical Path Toggle -->
-      <button id="btn-toggle-critical" class="btn" title="Highlight Critical Path (Zero Float Tasks)">
-        ⚡ Critical Path
+      <button id="btn-toggle-critical" class="btn btn-critical" title="Highlight Critical Path (Zero Float Tasks)">
+        Critical Path
       </button>
 
-      <!-- Gantt Zoom Controls -->
-      <div class="btn-group" id="zoom-controls">
-        <button id="btn-zoom-out" class="btn" title="Zoom Out Timeline (Ctrl + Wheel Down or Ctrl + '-')" style="font-size:13px; font-weight:700; padding:5px 9px;">−</button>
-        <button class="btn btn-zoom" data-zoom="year" title="Year View (Multi-Year EPC Overview)">Year</button>
-        <button class="btn btn-zoom" data-zoom="month" title="Monthly Scale">Month</button>
-        <button class="btn btn-zoom" data-zoom="week" title="Weekly Scale">Week</button>
-        <button class="btn btn-zoom active" data-zoom="day" style="background:#2563eb; color:#ffffff;" title="Daily Scale">Day</button>
-        <button id="btn-zoom-in" class="btn" title="Zoom In Timeline (Ctrl + Wheel Up or Ctrl + '+')" style="font-size:13px; font-weight:700; padding:5px 9px;">+</button>
-        <button id="btn-zoom-fit" class="btn" title="Fit Entire Project to Window (Ctrl + 0)" style="border-left:1px solid #cbd5e1; font-weight:600;">Fit</button>
-      </div>
+      <span class="toolbar-sep" aria-hidden="true"></span>
 
-      <!-- File & Demo Operations -->
       <button id="btn-load-demo" class="btn" title="Load sample EPC Project">Demo</button>
       <button id="btn-new-project" class="btn" title="Create Blank Schedule">New</button>
       <button id="btn-open-json" class="btn" title="Open .plan.json file from your PC">Open</button>
       <button id="btn-save-json" class="btn btn-primary" title="Save .plan.json file to your PC">Save</button>
       <button id="btn-export-csv" class="btn" title="Export schedule to Microsoft Excel CSV">CSV</button>
-      <button id="btn-export-pdf" class="btn" title="Export schedule to Microsoft Planner style PDF">📄 PDF</button>
+      <button id="btn-export-pdf" class="btn" title="Export Executive P6/MSP Schedule PDF">PDF</button>
       <input type="file" id="file-import-input" accept=".json,.plan.json" style="display:none;" />
     </div>
   </header>
 
   <!-- Main Split Layout -->
   <main class="main-workspace">
-    <!-- Left Pane: WBS Spreadsheet -->
+    <!-- Left Pane: WBS Spreadsheet (with pinned top toolbar) -->
     <section class="pane-left" id="left-pane">
-      <div id="wbs-container" style="width:100%; height:100%;"></div>
+      <div id="wbs-container" class="pane-fill"></div>
     </section>
 
     <!-- Pane Divider (Draggable Resizer) -->
-    <div class="pane-resizer" id="pane-divider" title="Drag to resize WBS and Gantt panes"></div>
+    <div class="pane-resizer" id="pane-divider" title="Drag to resize panes (double-click to reset)" role="separator" aria-orientation="vertical"></div>
 
-    <!-- Right Pane: SVG Dual-Bar Gantt Timeline -->
+    <!-- Right Pane: SVG Dual-Bar Gantt Timeline (with pinned zoom toolbar) -->
     <section class="pane-right" id="right-pane">
-      <div id="gantt-container" style="width:100%; height:100%;"></div>
-
-      <!-- Bottom Legend -->
-      <div class="legend-bar">
-        <div class="legend-item">
-          <div class="legend-swatch" style="background:#0f172a; height:8px; border-radius:1px;"></div>
-          <span>Summary / Master</span>
+      <div class="gantt-toolbar">
+        <div class="btn-group" id="zoom-controls" role="group" aria-label="Timeline zoom controls">
+          <button id="btn-zoom-out" class="btn btn-icon-sm" title="Zoom Out Timeline (Ctrl + Wheel Down or Ctrl + '-')">−</button>
+          <button class="btn btn-zoom" data-zoom="year" title="Year View (Multi-Year Overview)">Year</button>
+          <button class="btn btn-zoom" data-zoom="month" title="Monthly Scale">Month</button>
+          <button class="btn btn-zoom" data-zoom="week" title="Weekly Scale">Week</button>
+          <button class="btn btn-zoom" data-zoom="day" title="Daily Scale">Day</button>
+          <button id="btn-zoom-in" class="btn btn-icon-sm" title="Zoom In Timeline (Ctrl + Wheel Up or Ctrl + '+')">+</button>
+          <button id="btn-zoom-fit" class="btn btn-zoom-fit" title="Fit Entire Project to Window (Ctrl + 0)">Fit</button>
         </div>
-        <div class="legend-item">
-          <div class="legend-swatch" style="background:#64748b;"></div>
-          <span>Planned Baseline</span>
-        </div>
-        <div class="legend-item">
-          <div class="legend-swatch" style="background:#059669;"></div>
-          <span>Actual / On Track</span>
-        </div>
-        <div class="legend-item">
-          <div class="legend-swatch" style="background:#dc2626;"></div>
-          <span>Delayed / Slip</span>
-        </div>
-        <div class="legend-item">
-          <div class="legend-swatch" style="background:#2563eb;"></div>
-          <span>Ahead</span>
-        </div>
-        <div class="legend-item">
-          <span style="color:#7c3aed; font-size:12px;">◆</span>
-          <span>Milestone</span>
-        </div>
+        <span class="zoom-readout" id="zoom-readout">Fit to Screen</span>
       </div>
+      <div id="gantt-container" class="gantt-mount"></div>
     </section>
   </main>
+
+  <!-- Docked Bottom Legend & Shortcut Bar (never covers bars or scrollbars) -->
+  <footer class="status-footer">
+    <div class="legend-bar">
+      <div class="legend-item">
+        <div class="legend-swatch swatch-summary"></div>
+        <span>Summary</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch swatch-planned"></div>
+        <span>Planned Baseline</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch swatch-actual"></div>
+        <span>Actual / On Track</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch swatch-delayed"></div>
+        <span>Delayed / Slip</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch swatch-ahead"></div>
+        <span>Ahead</span>
+      </div>
+      <div class="legend-item">
+        <span class="swatch-milestone">◆</span>
+        <span>Milestone</span>
+      </div>
+    </div>
+    <div class="shortcut-hints">
+      <span><kbd>Alt+N</kbd> Task</span>
+      <span><kbd>Alt+M</kbd> Milestone</span>
+      <span><kbd>Alt+S</kbd> Section</span>
+      <span><kbd>Ctrl+Wheel</kbd> Zoom</span>
+      <span><kbd>Ctrl+0</kbd> Fit</span>
+    </div>
+  </footer>
 
   <!-- Notification Toasts -->
   <div id="toast-container"></div>

@@ -1,8 +1,8 @@
 /**
  * LeanPlanner - Interactive WBS Spreadsheet Table Component
  * Clean, high-contrast light theme engineered for corporate & engineering workflows.
- * Supports multi-level Master/Child task hierarchy with rollup banners, indent/outdent,
- * and collapsible outline sections matching EPC / Primavera P6 standards.
+ * Features a pinned top WBS authoring toolbar, contextual row insertion, row reordering,
+ * column visibility toggle, row density presets, and focus preservation on edit.
  */
 
 (function (root, factory) {
@@ -47,47 +47,71 @@
         onRowSelect: null,
         onIndentTask: null,
         onOutdentTask: null,
-        onToggleCollapse: null
+        onMoveTask: null,
+        onToggleCollapse: null,
+        onDensityChange: null
       }, options);
 
       this.tasks = [];
       this.selectedTaskId = null;
+      this.density = 'standard';
+      this.coreColsOnly = false;
       this.initDOM();
     }
 
     initDOM() {
       if (!this.container) return;
       this.container.innerHTML = `
+        <div class="wbs-toolbar">
+          <div class="wbs-toolbar-left">
+            <button class="btn btn-accent btn-add-task" title="Add Task below selected row or at end (Alt+N)">+ Task</button>
+            <button class="btn btn-milestone btn-add-milestone" title="Add Milestone below selected row or at end (Alt+M)">◆ Milestone</button>
+            <button class="btn btn-add-summary" title="Add Summary Section (Alt+S)">+ Section</button>
+            <span class="insert-context-pill" id="wbs-insert-context" style="display:none;">
+              <span class="insert-context-text"></span>
+              <button type="button" class="btn-clear-selection" title="Clear selection (append to end)">×</button>
+            </span>
+          </div>
+          <div class="wbs-toolbar-right">
+            <button class="btn btn-toggle-cols" title="Toggle between Core columns and All columns (Actuals, Slip, Float)">All Cols</button>
+            <div class="btn-group density-group" role="group" aria-label="Row density">
+              <button class="btn btn-density" data-density="compact" title="Compact rows (36px)">S</button>
+              <button class="btn btn-density is-active" data-density="standard" title="Standard rows (44px)">M</button>
+              <button class="btn btn-density" data-density="comfortable" title="Comfortable rows (54px)">L</button>
+            </div>
+          </div>
+        </div>
         <div class="wbs-table-wrapper">
           <table class="wbs-table">
             <thead class="wbs-thead">
-              <tr style="height:52px;">
+              <tr>
                 <th class="wbs-th wbs-th-center" style="width:34px;">#</th>
-                <th class="wbs-th wbs-th-center" style="width:36px;">Type</th>
-                <th class="wbs-th" style="width:260px; padding:0 8px;">Task Name</th>
+                <th class="wbs-th wbs-th-center" style="width:32px;">Type</th>
+                <th class="wbs-th" style="width:240px; padding:0 8px;">Task Name</th>
                 <th class="wbs-th wbs-th-center" style="width:46px;" title="Planned Duration in working days">Dur</th>
-                <th class="wbs-th" style="width:58px;" title="Predecessors (e.g. 1, 2FS+1)">Pred</th>
-                <th class="wbs-th" style="width:92px;" title="Planned Start Date">Plan Start</th>
-                <th class="wbs-th" style="width:92px;" title="Planned Finish Date">Plan End</th>
-                <th class="wbs-th" style="width:92px;" title="Actual Start Date">Act Start</th>
-                <th class="wbs-th" style="width:92px;" title="Actual Finish Date">Act End</th>
+                <th class="wbs-th" style="width:56px;" title="Predecessors (e.g. 1, 2FS+1)">Pred</th>
+                <th class="wbs-th" style="width:116px;" title="Planned Start Date">Plan Start</th>
+                <th class="wbs-th" style="width:116px;" title="Planned Finish Date">Plan End</th>
+                <th class="wbs-th col-secondary" style="width:116px;" title="Actual Start Date">Act Start</th>
+                <th class="wbs-th col-secondary" style="width:116px;" title="Actual Finish Date">Act End</th>
                 <th class="wbs-th wbs-th-center" style="width:48px;" title="Percent Complete (0-100%)">% Done</th>
-                <th class="wbs-th wbs-th-center" style="width:62px;" title="Schedule Variance in Days">Slip</th>
-                <th class="wbs-th wbs-th-center" style="width:58px;" title="CPM Total Float in Days">Float</th>
-                <th class="wbs-th wbs-th-center" style="width:72px;">Actions</th>
+                <th class="wbs-th wbs-th-center col-secondary" style="width:58px;" title="Schedule Variance in Days">Slip</th>
+                <th class="wbs-th wbs-th-center col-secondary" style="width:62px;" title="CPM Total Float in Days">Float</th>
+                <th class="wbs-th wbs-th-center" style="width:128px;">Actions</th>
               </tr>
             </thead>
             <tbody class="wbs-tbody"></tbody>
           </table>
-          <div class="wbs-footer">
-            <button class="btn btn-add-task">+ Add Task</button>
-            <button class="btn btn-add-milestone" style="color:#7c3aed;">◆ Add Milestone</button>
-            <button class="btn btn-add-summary">📑 Add Section / Master</button>
-          </div>
+          <div class="wbs-bottom-spacer" aria-hidden="true"></div>
         </div>
       `;
 
+      this.wrapper = this.container.querySelector('.wbs-table-wrapper');
       this.tbody = this.container.querySelector('.wbs-tbody');
+      this.insertContextEl = this.container.querySelector('#wbs-insert-context');
+      this.insertContextText = this.container.querySelector('.insert-context-text');
+      this.btnToggleCols = this.container.querySelector('.btn-toggle-cols');
+
       const addBtns = [
         ['.btn-add-task', 'task'],
         ['.btn-add-milestone', 'milestone'],
@@ -95,8 +119,110 @@
       ];
       addBtns.forEach(([sel, type]) => {
         const btn = this.container.querySelector(sel);
-        if (btn) btn.addEventListener('click', () => this.options.onAddTask && this.options.onAddTask(type));
+        if (btn) {
+          btn.addEventListener('click', () => {
+            if (this.options.onAddTask) this.options.onAddTask(type, this.selectedTaskId);
+          });
+        }
       });
+
+      const clearSelBtn = this.container.querySelector('.btn-clear-selection');
+      if (clearSelBtn) {
+        clearSelBtn.addEventListener('click', () => this.setSelectedTask(null));
+      }
+
+      if (this.btnToggleCols) {
+        this.btnToggleCols.addEventListener('click', () => {
+          this.coreColsOnly = !this.coreColsOnly;
+          if (this.wrapper) this.wrapper.classList.toggle('is-core-cols', this.coreColsOnly);
+          this.btnToggleCols.textContent = this.coreColsOnly ? 'Core Cols' : 'All Cols';
+          this.btnToggleCols.classList.toggle('is-active', this.coreColsOnly);
+        });
+      }
+
+      const densityBtns = this.container.querySelectorAll('.btn-density');
+      densityBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.density;
+          this.setDensity(mode);
+          if (this.options.onDensityChange) this.options.onDensityChange(mode);
+        });
+      });
+    }
+
+    setDensity(mode) {
+      this.density = mode || 'standard';
+      if (!this.container) return;
+      this.container.querySelectorAll('.btn-density').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.density === this.density);
+      });
+    }
+
+    setSelectedTask(taskId) {
+      this.selectedTaskId = taskId || null;
+      this.updateSelectionUI();
+      if (this.options.onRowSelect) this.options.onRowSelect(this.selectedTaskId);
+    }
+
+    updateSelectionUI() {
+      if (!this.tbody) return;
+      const selectedTask = this.tasks.find(t => t.id === this.selectedTaskId);
+      if (!selectedTask) {
+        this.selectedTaskId = null;
+      }
+
+      this.tbody.querySelectorAll('tr.wbs-row').forEach(tr => {
+        const isMatch = tr.dataset.taskId === this.selectedTaskId;
+        if (tr.classList.contains('wbs-row-task')) {
+          tr.classList.toggle('selected', isMatch);
+        } else {
+          tr.classList.toggle('is-summary-selected', isMatch);
+        }
+      });
+
+      if (this.insertContextEl && this.insertContextText) {
+        if (selectedTask) {
+          this.insertContextText.textContent = `After #${selectedTask.rowNumber || '?'}`;
+          this.insertContextEl.style.display = 'inline-flex';
+        } else {
+          this.insertContextEl.style.display = 'none';
+        }
+      }
+    }
+
+    scrollToAndFocusTask(taskId) {
+      if (!this.tbody || !taskId) return;
+      this.setSelectedTask(taskId);
+      const row = this.tbody.querySelector(`tr[data-task-id="${taskId}"]`);
+      if (!row) return;
+      row.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+      const nameInput = row.querySelector('.task-name-input');
+      if (nameInput) {
+        nameInput.focus({ preventScroll: true });
+        nameInput.select();
+      }
+    }
+
+    captureFocusState() {
+      const active = document.activeElement;
+      if (!active || !this.tbody || !this.tbody.contains(active)) return null;
+      const row = active.closest('tr[data-task-id]');
+      if (!row) return null;
+      const fieldClasses = [
+        'task-name-input', 'task-dur-input', 'task-pred-input',
+        'task-pstart-input', 'task-pfinish-input', 'task-astart-input',
+        'task-afinish-input', 'task-pct-input'
+      ];
+      const fieldClass = fieldClasses.find(cls => active.classList.contains(cls));
+      return fieldClass ? { taskId: row.dataset.taskId, fieldClass } : null;
+    }
+
+    restoreFocusState(focusState) {
+      if (!focusState || !this.tbody) return;
+      const row = this.tbody.querySelector(`tr[data-task-id="${focusState.taskId}"]`);
+      if (!row) return;
+      const input = row.querySelector(`.${focusState.fieldClass}`);
+      if (input && !input.disabled) input.focus({ preventScroll: true });
     }
 
     updateData(tasks, calendarType) {
@@ -107,20 +233,27 @@
 
     render() {
       if (!this.tbody) return;
+      const focusState = this.captureFocusState();
       this.tbody.innerHTML = '';
 
       const visibleTasks = getVisibleTasks(this.tasks);
       if (!visibleTasks.length) {
-        this.tbody.innerHTML = '<tr><td colspan="13" style="text-align:center; padding:40px 10px; color:#94a3b8; font-style:italic;">No tasks in this project yet. Click "+ Add Task", "Add Section", or "Demo" in the top bar to get started.</td></tr>';
+        this.tbody.innerHTML = '<tr><td colspan="13" style="text-align:center; padding:40px 10px; color:#94a3b8; font-style:italic;">No tasks yet. Click "+ Task", "◆ Milestone", or "+ Section" in the toolbar above to begin.</td></tr>';
+        this.updateSelectionUI();
         return;
       }
+
+      const lastTaskIdx = this.tasks.length - 1;
 
       visibleTasks.forEach((task, index) => {
         const row = document.createElement('tr');
         row.dataset.taskId = task.id;
         row.className = 'wbs-row';
 
-        // Slip Variance formatting
+        const taskIdx = this.tasks.findIndex(t => t.id === task.id);
+        const isFirst = taskIdx <= 0;
+        const isLast = taskIdx >= lastTaskIdx;
+
         let varianceBadge = '<span style="color:#94a3b8;">-</span>';
         if (task.varianceDays > 0) {
           varianceBadge = `<span class="wbs-badge wbs-badge-pos">+${task.varianceDays}d</span>`;
@@ -130,17 +263,27 @@
           varianceBadge = `<span class="wbs-badge wbs-badge-zero">0d</span>`;
         }
 
-        // Float formatting
         const floatBadge = task.isCritical
           ? '<span class="wbs-badge wbs-badge-crit">0d CRIT</span>'
           : `<span class="wbs-badge-float">${task.totalFloat !== undefined ? task.totalFloat + 'd' : '-'}</span>`;
 
         const lvl = task.level || 0;
+        const actionsMarkup = `
+          <div class="wbs-actions-cell">
+            <button class="btn-insert-below wbs-btn-action wbs-btn-insert" title="${task.isSummary ? 'Add child task inside section' : 'Insert task below'}">+</button>
+            <button class="btn-move-up wbs-btn-action" title="Move row up" ${isFirst ? 'disabled' : ''}>↑</button>
+            <button class="btn-move-down wbs-btn-action" title="Move row down" ${isLast ? 'disabled' : ''}>↓</button>
+            <button class="btn-outdent-row wbs-btn-action" title="Outdent" ${lvl <= 0 ? 'disabled' : ''}>←</button>
+            <button class="btn-indent-row wbs-btn-action" title="Indent">→</button>
+            <button class="btn-delete-row wbs-btn-action wbs-btn-delete" title="Delete row">×</button>
+          </div>
+        `;
 
         if (task.isSummary) {
           const lvlClass = `wbs-row-l${Math.min(3, lvl)}`;
           row.classList.add(lvlClass);
           if (task.isCritical) row.style.borderLeft = '3px solid #dc2626';
+          if (task.id === this.selectedTaskId) row.classList.add('is-summary-selected');
 
           row.innerHTML = `
             <td class="wbs-td wbs-td-center" style="font-weight:700;">${task.rowNumber || index + 1}</td>
@@ -154,24 +297,21 @@
             <td class="wbs-td wbs-td-center" style="opacity:0.6; font-size:11px;">-</td>
             <td class="wbs-td" style="font-weight:700; font-size:11px;">${task.plannedStart || '-'}</td>
             <td class="wbs-td" style="font-weight:700; font-size:11px;">${task.plannedFinish || '-'}</td>
-            <td class="wbs-td" style="font-size:11px; opacity:0.9;">${task.actualStart || '-'}</td>
-            <td class="wbs-td" style="font-size:11px; opacity:0.9;">${task.actualFinish || '-'}</td>
+            <td class="wbs-td col-secondary" style="font-size:11px; opacity:0.9;">${task.actualStart || '-'}</td>
+            <td class="wbs-td col-secondary" style="font-size:11px; opacity:0.9;">${task.actualFinish || '-'}</td>
             <td class="wbs-td wbs-td-center" style="font-weight:700; font-size:11px;">${task.percentComplete !== undefined ? task.percentComplete + '%' : '0%'}</td>
-            <td class="wbs-td wbs-td-center">${varianceBadge}</td>
-            <td class="wbs-td wbs-td-center">${floatBadge}</td>
-            <td class="wbs-td wbs-td-center">
-              <button class="btn-outdent-row wbs-btn-action" title="Outdent section" ${lvl <= 0 ? 'disabled' : ''}>←</button>
-              <button class="btn-indent-row wbs-btn-action" title="Indent section">→</button>
-              <button class="btn-delete-row wbs-btn-action" title="Delete section" style="font-size:15px;">×</button>
-            </td>
+            <td class="wbs-td wbs-td-center col-secondary">${varianceBadge}</td>
+            <td class="wbs-td wbs-td-center col-secondary">${floatBadge}</td>
+            <td class="wbs-td wbs-td-center">${actionsMarkup}</td>
           `;
           this.bindSummaryRowEvents(row, task);
         } else {
           row.classList.add('wbs-row-task');
-          if (index % 2 !== 0) row.style.background = '#fcfcfd';
+          if (index % 2 !== 0) row.classList.add('is-even');
           if (task.isCritical) row.classList.add('is-critical');
+          if (task.id === this.selectedTaskId) row.classList.add('selected');
 
-          const treeIndent = lvl > 0 ? Math.max(8, lvl * 16) : 4;
+          const treeIndent = lvl > 0 ? Math.max(8, lvl * 14) : 4;
           const treeBranch = lvl > 0 ? '<span style="color:#94a3b8; font-family:monospace; margin-right:4px;">└─</span>' : '';
 
           row.innerHTML = `
@@ -194,31 +334,69 @@
               <input type="text" class="wbs-input task-pred-input" value="${this.escapeHtml(task.predecessors || '')}" placeholder="None" style="color:#64748b;" />
             </td>
             <td class="wbs-td">
-              <input type="date" class="wbs-input task-pstart-input" value="${task.plannedStart || ''}" />
+              <input type="date" class="wbs-input wbs-date-input task-pstart-input" value="${task.plannedStart || ''}" />
             </td>
             <td class="wbs-td">
-              <input type="date" class="wbs-input task-pfinish-input" value="${task.plannedFinish || ''}" ${task.type === 'milestone' ? 'disabled' : ''} title="Click to change planned end date" />
+              <input type="date" class="wbs-input wbs-date-input task-pfinish-input" value="${task.plannedFinish || ''}" ${task.type === 'milestone' ? 'disabled' : ''} title="Click to change planned end date" />
             </td>
-            <td class="wbs-td">
-              <input type="date" class="wbs-input task-astart-input" value="${task.actualStart || ''}" style="color:#059669; font-weight:500;" />
+            <td class="wbs-td col-secondary">
+              <input type="date" class="wbs-input wbs-date-input task-astart-input" value="${task.actualStart || ''}" style="color:#059669; font-weight:500;" />
             </td>
-            <td class="wbs-td">
-              <input type="date" class="wbs-input task-afinish-input" value="${task.actualFinish || ''}" style="color:#059669; font-weight:500;" />
+            <td class="wbs-td col-secondary">
+              <input type="date" class="wbs-input wbs-date-input task-afinish-input" value="${task.actualFinish || ''}" style="color:#059669; font-weight:500;" />
             </td>
             <td class="wbs-td wbs-td-center">
               <input type="number" min="0" max="100" class="wbs-input task-pct-input" value="${task.percentComplete || 0}" style="width:40px; text-align:center; font-weight:600;" />
             </td>
-            <td class="wbs-td wbs-td-center">${varianceBadge}</td>
-            <td class="wbs-td wbs-td-center">${floatBadge}</td>
-            <td class="wbs-td wbs-td-center">
-              <button class="btn-outdent-row wbs-btn-action" title="Outdent" ${lvl <= 0 ? 'disabled' : ''}>←</button>
-              <button class="btn-indent-row wbs-btn-action" title="Indent">→</button>
-              <button class="btn-delete-row wbs-btn-action" title="Delete Task" style="font-size:15px; color:#94a3b8;">×</button>
-            </td>
+            <td class="wbs-td wbs-td-center col-secondary">${varianceBadge}</td>
+            <td class="wbs-td wbs-td-center col-secondary">${floatBadge}</td>
+            <td class="wbs-td wbs-td-center">${actionsMarkup}</td>
           `;
           this.bindStandardRowEvents(row, task);
         }
+
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.btn-delete-row')) return;
+          if (this.selectedTaskId !== task.id) {
+            this.setSelectedTask(task.id);
+          }
+        });
+
         this.tbody.appendChild(row);
+      });
+
+      this.updateSelectionUI();
+      this.restoreFocusState(focusState);
+    }
+
+    bindSharedActionEvents(row, task) {
+      const on = (sel, evt, fn) => {
+        const el = row.querySelector(sel);
+        if (el) el.addEventListener(evt, fn);
+      };
+      on('.btn-insert-below', 'click', (e) => {
+        e.stopPropagation();
+        if (this.options.onAddTask) this.options.onAddTask('task', task.id);
+      });
+      on('.btn-move-up', 'click', (e) => {
+        e.stopPropagation();
+        if (this.options.onMoveTask) this.options.onMoveTask(task.id, -1);
+      });
+      on('.btn-move-down', 'click', (e) => {
+        e.stopPropagation();
+        if (this.options.onMoveTask) this.options.onMoveTask(task.id, 1);
+      });
+      on('.btn-outdent-row', 'click', (e) => {
+        e.stopPropagation();
+        if (this.options.onOutdentTask) this.options.onOutdentTask(task.id);
+      });
+      on('.btn-indent-row', 'click', (e) => {
+        e.stopPropagation();
+        if (this.options.onIndentTask) this.options.onIndentTask(task.id);
+      });
+      on('.btn-delete-row', 'click', (e) => {
+        e.stopPropagation();
+        if (this.options.onDeleteTask) this.options.onDeleteTask(task.id);
       });
     }
 
@@ -228,7 +406,10 @@
         if (el) el.addEventListener(evt, fn);
       };
 
-      on('.btn-toggle-collapse', 'click', () => this.options.onToggleCollapse && this.options.onToggleCollapse(task.id));
+      on('.btn-toggle-collapse', 'click', (e) => {
+        e.stopPropagation();
+        if (this.options.onToggleCollapse) this.options.onToggleCollapse(task.id);
+      });
       on('.task-name-input', 'change', (e) => {
         task.name = e.target.value.trim() || 'Untitled Section';
         this.notifyChange();
@@ -239,9 +420,8 @@
           e.target.blur();
         }
       });
-      on('.btn-outdent-row', 'click', () => this.options.onOutdentTask && this.options.onOutdentTask(task.id));
-      on('.btn-indent-row', 'click', () => this.options.onIndentTask && this.options.onIndentTask(task.id));
-      on('.btn-delete-row', 'click', () => this.options.onDeleteTask && this.options.onDeleteTask(task.id));
+
+      this.bindSharedActionEvents(row, task);
     }
 
     bindStandardRowEvents(row, task) {
@@ -326,15 +506,14 @@
         this.notifyChange();
       });
 
-      on('.btn-toggle-type', 'click', () => {
+      on('.btn-toggle-type', 'click', (e) => {
+        e.stopPropagation();
         task.type = task.type === 'milestone' ? 'task' : 'milestone';
         task.plannedDuration = task.type === 'milestone' ? 0 : (task.plannedDuration === 0 ? 1 : task.plannedDuration);
         this.notifyChange();
       });
 
-      on('.btn-outdent-row', 'click', () => this.options.onOutdentTask && this.options.onOutdentTask(task.id));
-      on('.btn-indent-row', 'click', () => this.options.onIndentTask && this.options.onIndentTask(task.id));
-      on('.btn-delete-row', 'click', () => this.options.onDeleteTask && this.options.onDeleteTask(task.id));
+      this.bindSharedActionEvents(row, task);
     }
 
     notifyChange() {
