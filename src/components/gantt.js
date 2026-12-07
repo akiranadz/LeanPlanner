@@ -993,11 +993,9 @@
         ? (task.level === 0 ? 'Master Project Summary' : `Level ${task.level} Section Summary`)
         : (task.type === 'milestone' ? 'Milestone' : 'Task');
 
-      const wbsPrefix = task.wbs ? `[${escapeHtml(task.wbs)}] ` : '';
-
       this.tooltip.innerHTML = `
         <div style="font-weight:700; font-size:13px; margin-bottom:4px; color:#0f172a;">
-          ${wbsPrefix}${task.rowNumber ? '#' + task.rowNumber + ' ' : ''}${safeName}
+          ${task.rowNumber ? '#' + task.rowNumber + ' ' : ''}${safeName}
           <span style="display:inline-block; margin-left:6px; padding:1px 6px; font-size:10px; border-radius:4px; background:${statusColor}18; color:${statusColor}; border:1px solid ${statusColor}; font-weight:600;">${statusBadge}</span>
           ${task.isCritical ? '<span style="display:inline-block; margin-left:4px; padding:1px 5px; font-size:10px; border-radius:4px; background:#fef2f2; color:#dc2626; border:1px solid #dc2626; font-weight:700;">CRITICAL PATH</span>' : ''}
         </div>

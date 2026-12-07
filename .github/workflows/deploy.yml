@@ -38,7 +38,6 @@ jobs:
           node tests/unit/test_hierarchy.js
           node tests/unit/test_zoom.js
           node tests/unit/test_pdf_export.js
-          node tests/unit/test_rev12.js
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

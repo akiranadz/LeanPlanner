@@ -19,66 +19,6 @@
   let wbsTable = null;
   let ganttChart = null;
   let pdfExportManager = null;
-  let lastCommittedSnapshot = null;
-  const historyManager = typeof HistoryManager === 'function' ? new HistoryManager({ maxSize: 50 }) : null;
-
-  function cloneProject(projectData) {
-    return projectData ? JSON.parse(JSON.stringify(projectData)) : null;
-  }
-
-  function recordHistory(label) {
-    if (!historyManager || !lastCommittedSnapshot) return;
-    historyManager.push(lastCommittedSnapshot, label);
-    updateHistoryButtonsUI();
-  }
-
-  function updateHistoryButtonsUI() {
-    const btnUndo = document.getElementById('btn-undo');
-    const btnRedo = document.getElementById('btn-redo');
-    if (btnUndo) {
-      const canUndo = !!(historyManager && historyManager.canUndo());
-      btnUndo.disabled = !canUndo;
-      const lbl = canUndo ? historyManager.getUndoLabel() : '';
-      btnUndo.title = lbl ? `Undo: ${lbl} (Ctrl+Z)` : 'Undo (Ctrl+Z)';
-    }
-    if (btnRedo) {
-      const canRedo = !!(historyManager && historyManager.canRedo());
-      btnRedo.disabled = !canRedo;
-      const lbl = canRedo ? historyManager.getRedoLabel() : '';
-      btnRedo.title = lbl ? `Redo: ${lbl} (Ctrl+Y)` : 'Redo (Ctrl+Y)';
-    }
-  }
-
-  function performUndo() {
-    if (!historyManager || !currentProject) return;
-    const res = historyManager.undo(lastCommittedSnapshot || currentProject);
-    if (!res || !res.snapshot) return;
-
-    currentProject = res.snapshot;
-    syncProjectHeaderControls();
-    saveAndRefresh(true);
-    showToast(res.label ? `Undid: ${res.label}` : 'Undid last change.');
-  }
-
-  function performRedo() {
-    if (!historyManager || !currentProject) return;
-    const res = historyManager.redo(lastCommittedSnapshot || currentProject);
-    if (!res || !res.snapshot) return;
-
-    currentProject = res.snapshot;
-    syncProjectHeaderControls();
-    saveAndRefresh(true);
-    showToast(res.label ? `Redid: ${res.label}` : 'Redid change.');
-  }
-
-  function syncProjectHeaderControls() {
-    if (!currentProject) return;
-    const nameInput = document.getElementById('project-title-input');
-    if (nameInput) {
-      nameInput.value = currentProject.project.name || 'Untitled Project';
-    }
-    updateCalendarButtonUI(currentProject.project.calendarType || '5-day');
-  }
 
   document.addEventListener('DOMContentLoaded', initApp);
 
@@ -162,21 +102,10 @@
     if (nameInput) {
       nameInput.addEventListener('change', (e) => {
         if (currentProject) {
-          recordHistory('Rename project');
           currentProject.project.name = e.target.value.trim() || 'Untitled Project';
           saveAndRefresh(false);
         }
       });
-    }
-
-    const btnUndo = document.getElementById('btn-undo');
-    if (btnUndo) {
-      btnUndo.addEventListener('click', performUndo);
-    }
-
-    const btnRedo = document.getElementById('btn-redo');
-    if (btnRedo) {
-      btnRedo.addEventListener('click', performRedo);
     }
 
     // Calendar Toggle Button
@@ -184,7 +113,6 @@
     if (btnCalendar) {
       btnCalendar.addEventListener('click', () => {
         if (!currentProject) return;
-        recordHistory('Toggle calendar');
         const currentType = currentProject.project.calendarType || '5-day';
         const newType = currentType === '5-day' ? '7-day' : '5-day';
         currentProject.project.calendarType = newType;
@@ -227,26 +155,9 @@
       });
     });
 
-    // Global Keyboard Shortcuts: Undo/Redo (Ctrl+Z/Y), Zoom (Ctrl +/-/0) & Quick Authoring (Alt+N/M/S)
+    // Global Keyboard Shortcuts: Zoom (Ctrl +/-/0) & Quick Authoring (Alt+N/M/S)
     window.addEventListener('keydown', (e) => {
-      const modalRoot = document.getElementById('modal-root');
-      if (modalRoot && !modalRoot.hidden) return;
-
-      const activeTag = document.activeElement ? document.activeElement.tagName : '';
-      const isEditingText = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable);
-
       if (e.ctrlKey || e.metaKey) {
-        const lowerKey = e.key.toLowerCase();
-        if (!isEditingText && lowerKey === 'z' && !e.shiftKey) {
-          e.preventDefault();
-          performUndo();
-          return;
-        }
-        if (!isEditingText && (lowerKey === 'y' || (lowerKey === 'z' && e.shiftKey))) {
-          e.preventDefault();
-          performRedo();
-          return;
-        }
         if (e.key === '+' || e.key === '=') {
           e.preventDefault();
           ganttChart.zoomIn();
@@ -300,7 +211,7 @@
               name: 'New Project Schedule',
               calendarType: '5-day',
               projectStartDate: today,
-              version: '1.2.0',
+              version: '1.1.0',
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString()
             },
@@ -463,12 +374,15 @@
   }
 
   function loadProjectState(projectData) {
-    currentProject = cloneProject(projectData);
-    if (historyManager) historyManager.clear();
-    lastCommittedSnapshot = null;
+    currentProject = JSON.parse(JSON.stringify(projectData));
     if (wbsTable) wbsTable.setSelectedTask(null);
 
-    syncProjectHeaderControls();
+    const nameInput = document.getElementById('project-title-input');
+    if (nameInput) {
+      nameInput.value = currentProject.project.name || 'Untitled Project';
+    }
+
+    updateCalendarButtonUI(currentProject.project.calendarType || '5-day');
     saveAndRefresh(true);
 
     if (ganttChart) {
@@ -511,7 +425,6 @@
 
   function handleTasksUpdated(updatedTasks) {
     if (!currentProject) return;
-    recordHistory('Edit task');
     currentProject.tasks = updatedTasks;
     saveAndRefresh(true);
   }
@@ -578,9 +491,6 @@
 
   function handleAddTask(type, afterTaskId) {
     if (!currentProject) return;
-    const kindLabel = type === 'summary' ? 'section' : (type === 'milestone' ? 'milestone' : 'task');
-    recordHistory(`Add ${kindLabel}`);
-
     const tasks = currentProject.tasks;
     const oldRowMap = SchedulerEngine.snapshotRowMap(tasks);
     const taskCount = tasks.length + 1;
@@ -622,20 +532,21 @@
       if (wbsEl && ganttEl) ganttEl.scrollTop = wbsEl.scrollTop;
     }
 
+    const kindLabel = type === 'summary' ? 'section' : (type === 'milestone' ? 'milestone' : 'task');
     showToast(`Inserted ${kindLabel} at row #${insertIdx + 1}`);
   }
 
   function handleMoveTask(taskId, delta) {
     if (!currentProject || !delta) return;
-    const targetTask = currentProject.tasks.find(t => t.id === taskId);
-    if (!targetTask) return;
+    const tasks = currentProject.tasks;
+    const idx = tasks.findIndex(t => t.id === taskId);
+    const targetIdx = idx + delta;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= tasks.length) return;
 
-    const result = SchedulerEngine.moveTaskSubtree(currentProject.tasks, taskId, delta);
-    if (!result.moved) return;
-
-    const kindLabel = targetTask.isSummary ? 'section' : 'task';
-    recordHistory(`Move ${kindLabel} ${delta < 0 ? 'up' : 'down'}`);
-    currentProject.tasks = result.tasks;
+    const oldRowMap = SchedulerEngine.snapshotRowMap(tasks);
+    const [moved] = tasks.splice(idx, 1);
+    tasks.splice(targetIdx, 0, moved);
+    SchedulerEngine.remapPredecessors(tasks, oldRowMap);
 
     saveAndRefresh(true);
     if (wbsTable) wbsTable.setSelectedTask(taskId);
@@ -645,7 +556,6 @@
     if (!currentProject) return;
     const task = currentProject.tasks.find(t => t.id === taskId);
     if (task) {
-      recordHistory('Indent task');
       task.level = (task.level || 0) + 1;
       saveAndRefresh(true);
     }
@@ -655,7 +565,6 @@
     if (!currentProject) return;
     const task = currentProject.tasks.find(t => t.id === taskId);
     if (task && (task.level || 0) > 0) {
-      recordHistory('Outdent task');
       task.level = task.level - 1;
       saveAndRefresh(true);
     }
@@ -669,117 +578,19 @@
       wbsTable.updateData(currentProject.tasks, currentProject.project.calendarType);
       ganttChart.updateData(currentProject.tasks, currentProject.project.calendarType);
       StorageManager.saveToLocalStorage(currentProject);
-      lastCommittedSnapshot = cloneProject(currentProject);
     }
-  }
-
-  function applyDeleteSubtree(taskId, mode) {
-    if (!currentProject) return;
-    const res = SchedulerEngine.deleteTaskSubtree(currentProject.tasks, taskId, mode);
-    if (!res.deletedCount) return;
-
-    currentProject.tasks = res.tasks;
-    if (wbsTable && wbsTable.selectedTaskId === taskId) {
-      wbsTable.setSelectedTask(null);
-    }
-    saveAndRefresh(true);
-
-    const msg = mode === 'promote' && res.promotedCount > 0
-      ? `Removed section and promoted ${res.promotedCount} child row${res.promotedCount === 1 ? '' : 's'}.`
-      : (res.deletedCount > 1 ? `Removed section and ${res.deletedCount - 1} child row${res.deletedCount - 1 === 1 ? '' : 's'}.` : 'Task removed.');
-
-    showToast(msg, 4500, false, { label: 'Undo', onClick: performUndo });
-  }
-
-  function showSummaryDeleteModal(task, childCount, onChoice) {
-    const modalRoot = document.getElementById('modal-root');
-    if (!modalRoot) {
-      onChoice('subtree');
-      return;
-    }
-
-    const childLabel = `${childCount} nested item${childCount === 1 ? '' : 's'}`;
-    modalRoot.innerHTML = `
-      <div class="modal-dialog" role="document">
-        <div class="modal-header">
-          <h2 id="modal-title" class="modal-title">Delete Summary Section?</h2>
-        </div>
-        <div class="modal-body">
-          <p><strong>${escapeModalText(task.name || 'Untitled Section')}</strong> contains <strong>${childLabel}</strong>.</p>
-          <p style="margin-top:8px;">Choose whether to remove the entire section or promote its children up one outline level.</p>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn modal-btn-cancel">Cancel</button>
-          <button type="button" class="btn btn-accent modal-btn-promote">Keep Children (Promote Up)</button>
-          <button type="button" class="btn btn-danger modal-btn-subtree">Delete Section &amp; ${childCount} ${childCount === 1 ? 'Child' : 'Children'}</button>
-        </div>
-      </div>
-    `;
-    modalRoot.hidden = false;
-
-    const cleanup = () => {
-      modalRoot.hidden = true;
-      modalRoot.innerHTML = '';
-      window.removeEventListener('keydown', onKeyDown);
-    };
-
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        cleanup();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    modalRoot.onclick = (e) => {
-      if (e.target === modalRoot) cleanup();
-    };
-
-    const btnCancel = modalRoot.querySelector('.modal-btn-cancel');
-    const btnPromote = modalRoot.querySelector('.modal-btn-promote');
-    const btnSubtree = modalRoot.querySelector('.modal-btn-subtree');
-
-    if (btnCancel) {
-      btnCancel.addEventListener('click', cleanup);
-      btnCancel.focus();
-    }
-    if (btnPromote) {
-      btnPromote.addEventListener('click', () => {
-        cleanup();
-        onChoice('promote');
-      });
-    }
-    if (btnSubtree) {
-      btnSubtree.addEventListener('click', () => {
-        cleanup();
-        onChoice('subtree');
-      });
-    }
-  }
-
-  function escapeModalText(str) {
-    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   function handleDeleteTask(taskId) {
     if (!currentProject) return;
-    const idx = currentProject.tasks.findIndex(t => t.id === taskId);
-    if (idx === -1) return;
-
-    const task = currentProject.tasks[idx];
-    const range = SchedulerEngine.getSubtreeRange(currentProject.tasks, idx);
-    const childCount = range ? range.count - 1 : 0;
-
-    if (childCount > 0) {
-      showSummaryDeleteModal(task, childCount, (mode) => {
-        recordHistory(mode === 'promote' ? 'Delete section (promote children)' : 'Delete section & children');
-        applyDeleteSubtree(taskId, mode);
-      });
-      return;
+    const oldRowMap = SchedulerEngine.snapshotRowMap(currentProject.tasks);
+    currentProject.tasks = currentProject.tasks.filter(t => t.id !== taskId);
+    SchedulerEngine.remapPredecessors(currentProject.tasks, oldRowMap);
+    if (wbsTable && wbsTable.selectedTaskId === taskId) {
+      wbsTable.setSelectedTask(null);
     }
-
-    recordHistory('Delete task');
-    applyDeleteSubtree(taskId, 'subtree');
+    saveAndRefresh(true);
+    showToast('Task removed.');
   }
 
   function handleGanttTaskClick(task) {
@@ -816,8 +627,6 @@
     ganttChart.updateData(currentProject.tasks, currentProject.project.calendarType);
 
     updateKPIHeader(evaluatedSchedule ? evaluatedSchedule.summary : null);
-    lastCommittedSnapshot = cloneProject(currentProject);
-    updateHistoryButtonsUI();
   }
 
   function updateKPIHeader(summary) {
@@ -838,28 +647,13 @@
     }
   }
 
-  function showToast(message, duration = 3000, isError = false, action = null) {
+  function showToast(message, duration = 3000, isError = false) {
     const container = document.getElementById('toast-container');
     if (!container) return;
 
     const toast = document.createElement('div');
     toast.className = isError ? 'toast toast-error' : 'toast';
-
-    const msgSpan = document.createElement('span');
-    msgSpan.textContent = message;
-    toast.appendChild(msgSpan);
-
-    if (action && action.label && typeof action.onClick === 'function') {
-      const actionBtn = document.createElement('button');
-      actionBtn.type = 'button';
-      actionBtn.className = 'toast-undo-btn';
-      actionBtn.textContent = action.label;
-      actionBtn.addEventListener('click', () => {
-        action.onClick();
-        toast.remove();
-      });
-      toast.appendChild(actionBtn);
-    }
+    toast.textContent = message;
 
     container.appendChild(toast);
     setTimeout(() => {

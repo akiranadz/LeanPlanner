@@ -1,23 +1,13 @@
-# LeanPlanner (`rev1.2`)
+# LeanPlanner (`rev1.1`)
 
 > **A zero-install, lightweight core planning engine inspired by Microsoft Project & Oracle Primavera P6.**
 
 LeanPlanner delivers the high-value core functions of enterprise planning platforms—**WBS Timeline, Finish-to-Start (FS) Dependencies, Critical Path Method (CPM), Planned vs. Actual Dual-Bar Tracking, and 5-Day/7-Day Calendar Modes**—without the installation barriers, enterprise cost codes, or license servers.
 
-### What's New in `rev1.2`
-- **Undo / Redo History (`Ctrl+Z` / `Ctrl+Y`):** Bounded 50-step snapshot stack covering task edits, inserts, deletes, indents/outdents, subtree reorders, project renames, and calendar toggles, with toolbar `↶`/`↷` controls and inline **Undo** toast actions after deletions.
-- **Subtree-Safe Reorder & Summary Delete:** Moving (`↑`/`↓`) a summary section moves its entire descendant subtree together within its sibling scope and remaps numeric predecessors cleanly; deleting a summary opens a choice dialog to either remove the subtree or promote child tasks up one level.
-- **Auto Hierarchical WBS Codes (`1`, `1.1`, `1.1.1`):** Automatically computed across the WBS spreadsheet (`WBS` column), Gantt hover tooltips, CSV exports (`WBS_Code`), and Executive PDF reports.
-- **Blob-Safe JSON & Excel CSV Downloads:** Replaced `data:` URI exports with `Blob` downloads so `#`, `%`, `&`, commas, and newlines in task names export safely, with a UTF-8 BOM prepended for Microsoft Excel.
-
-<details>
-<summary>Previous Release: What's New in rev1.1</summary>
-
+### What's New in `rev1.1`
 - **Pinned WBS Authoring Toolbar & Inline Insert:** `+ Task`, `◆ Milestone`, and `+ Section` are permanently pinned at the top of the WBS pane (`Alt+N` / `Alt+M` / `Alt+S`), plus per-row `+` insert-below and `↑`/`↓` reorder actions with automatic numeric predecessor remapping.
 - **Responsive Viewport & Pane Scaling:** Wrap-safe header toolbar, flex-driven workspace sizing (`100dvh`), live `window.resize` resync, `All Cols` / `Core Cols` toggle, and **Row Density** presets (`S` 36px / `M` 44px / `L` 54px).
 - **Sticky Gantt Timeline Header & Cursor-Centered Zoom:** Date scale stays fixed while scrolling vertically, `Ctrl+Wheel` / `+` / `−` zoom stays anchored to the cursor, multi-year projects auto-fit on load with safe SVG width caps, and the legend sits in a non-overlapping bottom status bar.
-
-</details>
 
 ---
 
@@ -34,8 +24,8 @@ LeanPlanner delivers the high-value core functions of enterprise planning platfo
 
 | Feature | Description |
 | :--- | :--- |
-| **Master & Child WBS Hierarchy** | Multi-level outline nesting (Level 0 Master, Level 1 Sections, Level 2 Sub-summaries, Level 3 Tasks) with auto-generated WBS codes (`1`, `1.1`, `1.1.1`), date roll-up, duration calculation, and weighted progress roll-up. |
-| **Interactive WBS Spreadsheet** | Fast keyboard/mouse data entry with fixed row alignment, 2-line task name support, direct Planned Finish editing, subtree-safe reorder/delete, and 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`). |
+| **Master & Child WBS Hierarchy** | Multi-level outline nesting (Level 0 Master, Level 1 Sections, Level 2 Sub-summaries, Level 3 Tasks). Automatic date roll-up, duration calculation, and weighted progress roll-up. |
+| **Interactive WBS Spreadsheet** | Fast keyboard/mouse data entry with fixed row alignment, 2-line task name support, and direct Planned Finish date editing. |
 | **Finish-to-Start (FS) Scheduler** | Successors automatically adjust when predecessors move, with lag support (e.g., `1`, `2FS+3`). Detects and blocks circular dependencies. |
 | **Dual-Bar Planned vs. Actual Gantt** | **Summary Bracket Bars:** MS Project / Primavera P6 style bracket bars with downward end hooks. <br>**Task Dual Bars:** Top bar (Planned baseline) + Bottom bar (Actual/Forecast progress with slip variance). |
 | **Collapsible Outline Folding** | Click `▼` / `▶` to expand and collapse summary sections with 1:1 synchronized row heights across WBS and Gantt. |
@@ -63,7 +53,6 @@ LeanPlanner delivers the high-value core functions of enterprise planning platfo
    node tests/unit/test_hierarchy.js
    node tests/unit/test_zoom.js
    node tests/unit/test_pdf_export.js
-   node tests/unit/test_rev12.js
    ```
 4. **Cloud / Static Web Deployment:**
    - **Vercel:** Run `vercel` or connect git repository (configured via `vercel.json` with security headers and caching).

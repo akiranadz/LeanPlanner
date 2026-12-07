@@ -22,24 +22,6 @@
   padding: 0;
 }
 
-.skip-link {
-  position: absolute;
-  left: -9999px;
-  top: 0;
-  z-index: 10001;
-  background: var(--ink-primary);
-  color: #ffffff;
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 0 0 6px 0;
-  text-decoration: none;
-}
-.skip-link:focus {
-  left: 8px;
-  top: 8px;
-}
-
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background-color: var(--surface-0);
@@ -215,21 +197,6 @@ body {
 }
 .btn:active {
   transform: translateY(1px);
-}
-.btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-.btn-danger {
-  background: var(--accent-danger);
-  border-color: #b91c1c;
-  color: #ffffff;
-}
-.btn-danger:hover {
-  background: #b91c1c;
-  border-color: #991b1b;
-  color: #ffffff;
 }
 .btn-primary {
   background: var(--ink-primary);
@@ -518,7 +485,7 @@ body {
 
 .wbs-table {
   width: 100%;
-  min-width: 1230px;
+  min-width: 1180px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -529,7 +496,7 @@ body {
 
 /* Core Column Mode: hides secondary columns so WBS fits cleanly without horizontal scroll */
 .wbs-table-wrapper.is-core-cols .wbs-table {
-  min-width: 770px;
+  min-width: 720px;
 }
 .wbs-table-wrapper.is-core-cols .col-secondary {
   display: none;
@@ -640,18 +607,6 @@ body {
 
 .wbs-td-center {
   text-align: center;
-}
-
-.wbs-code-cell {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.wbs-code-task {
-  color: var(--ink-muted);
-  font-weight: 600;
 }
 
 .wbs-input {
@@ -844,10 +799,6 @@ body {
 }
 
 .toast {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
   background: var(--ink-primary);
   color: #ffffff;
   border: 1px solid #334155;
@@ -862,72 +813,6 @@ body {
 .toast-error {
   background: var(--accent-danger);
   border-color: #b91c1c;
-}
-.toast-undo-btn {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  color: #ffffff;
-  border-radius: 4px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.toast-undo-btn:hover {
-  background: rgba(255, 255, 255, 0.25);
-}
-
-/* Modal Dialog */
-.modal-backdrop[hidden] {
-  display: none;
-}
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  background: rgba(15, 23, 42, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-.modal-dialog {
-  width: 100%;
-  max-width: 460px;
-  background: var(--surface-0);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.2), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
-  overflow: hidden;
-  animation: fadeIn 0.14s ease-out;
-}
-.modal-header {
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-1);
-}
-.modal-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ink-primary);
-}
-.modal-body {
-  padding: 14px 16px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--ink-secondary);
-}
-.modal-body strong {
-  color: var(--ink-primary);
-}
-.modal-actions {
-  padding: 10px 16px 14px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--surface-1);
 }
 
 @keyframes fadeIn {

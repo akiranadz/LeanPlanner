@@ -85,10 +85,9 @@
           <table class="wbs-table">
             <thead class="wbs-thead">
               <tr>
-                <th class="wbs-th wbs-th-center" style="width:32px;">#</th>
-                <th class="wbs-th wbs-th-center" style="width:52px;" title="Auto-generated hierarchical WBS code">WBS</th>
+                <th class="wbs-th wbs-th-center" style="width:34px;">#</th>
                 <th class="wbs-th wbs-th-center" style="width:32px;">Type</th>
-                <th class="wbs-th" style="width:230px; padding:0 8px;">Task Name</th>
+                <th class="wbs-th" style="width:240px; padding:0 8px;">Task Name</th>
                 <th class="wbs-th wbs-th-center" style="width:46px;" title="Planned Duration in working days">Dur</th>
                 <th class="wbs-th" style="width:56px;" title="Predecessors (e.g. 1, 2FS+1)">Pred</th>
                 <th class="wbs-th" style="width:116px;" title="Planned Start Date">Plan Start</th>
@@ -239,7 +238,7 @@
 
       const visibleTasks = getVisibleTasks(this.tasks);
       if (!visibleTasks.length) {
-        this.tbody.innerHTML = '<tr><td colspan="14" style="text-align:center; padding:40px 10px; color:#94a3b8; font-style:italic;">No tasks yet. Click "+ Task", "◆ Milestone", or "+ Section" in the toolbar above to begin.</td></tr>';
+        this.tbody.innerHTML = '<tr><td colspan="13" style="text-align:center; padding:40px 10px; color:#94a3b8; font-style:italic;">No tasks yet. Click "+ Task", "◆ Milestone", or "+ Section" in the toolbar above to begin.</td></tr>';
         this.updateSelectionUI();
         return;
       }
@@ -254,12 +253,6 @@
         const taskIdx = this.tasks.findIndex(t => t.id === task.id);
         const isFirst = taskIdx <= 0;
         const isLast = taskIdx >= lastTaskIdx;
-        const canMoveUp = (typeof SchedulerEngine !== 'undefined' && SchedulerEngine.canMoveTask)
-          ? SchedulerEngine.canMoveTask(this.tasks, task.id, -1)
-          : !isFirst;
-        const canMoveDown = (typeof SchedulerEngine !== 'undefined' && SchedulerEngine.canMoveTask)
-          ? SchedulerEngine.canMoveTask(this.tasks, task.id, 1)
-          : !isLast;
 
         let varianceBadge = '<span style="color:#94a3b8;">-</span>';
         if (task.varianceDays > 0) {
@@ -275,12 +268,11 @@
           : `<span class="wbs-badge-float">${task.totalFloat !== undefined ? task.totalFloat + 'd' : '-'}</span>`;
 
         const lvl = task.level || 0;
-        const wbsCode = this.escapeHtml(task.wbs || '');
         const actionsMarkup = `
           <div class="wbs-actions-cell">
             <button class="btn-insert-below wbs-btn-action wbs-btn-insert" title="${task.isSummary ? 'Add child task inside section' : 'Insert task below'}">+</button>
-            <button class="btn-move-up wbs-btn-action" title="${task.isSummary ? 'Move section up' : 'Move row up'}" ${canMoveUp ? '' : 'disabled'}>↑</button>
-            <button class="btn-move-down wbs-btn-action" title="${task.isSummary ? 'Move section down' : 'Move row down'}" ${canMoveDown ? '' : 'disabled'}>↓</button>
+            <button class="btn-move-up wbs-btn-action" title="Move row up" ${isFirst ? 'disabled' : ''}>↑</button>
+            <button class="btn-move-down wbs-btn-action" title="Move row down" ${isLast ? 'disabled' : ''}>↓</button>
             <button class="btn-outdent-row wbs-btn-action" title="Outdent" ${lvl <= 0 ? 'disabled' : ''}>←</button>
             <button class="btn-indent-row wbs-btn-action" title="Indent">→</button>
             <button class="btn-delete-row wbs-btn-action wbs-btn-delete" title="Delete row">×</button>
@@ -295,7 +287,6 @@
 
           row.innerHTML = `
             <td class="wbs-td wbs-td-center" style="font-weight:700;">${task.rowNumber || index + 1}</td>
-            <td class="wbs-td wbs-td-center wbs-code-cell" style="font-weight:700;">${wbsCode}</td>
             <td class="wbs-td wbs-td-center">
               <button class="btn-toggle-collapse wbs-btn-action" title="${task.collapsed ? 'Expand section' : 'Collapse section'}">${task.collapsed ? '▶' : '▼'}</button>
             </td>
@@ -325,7 +316,6 @@
 
           row.innerHTML = `
             <td class="wbs-td wbs-td-center" style="color:#64748b; font-weight:600;">${task.rowNumber || index + 1}</td>
-            <td class="wbs-td wbs-td-center wbs-code-cell wbs-code-task">${wbsCode}</td>
             <td class="wbs-td wbs-td-center">
               <button class="btn-toggle-type wbs-btn-action" title="Toggle Task / Milestone">
                 ${task.type === 'milestone' ? '<span style="color:#7c3aed;">◆</span>' : '<span style="color:#2563eb;">■</span>'}

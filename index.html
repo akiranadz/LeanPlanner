@@ -14,14 +14,13 @@
   <link rel="stylesheet" href="src/styles/app.css">
 </head>
 <body>
-  <a href="#main-workspace" class="skip-link">Skip to main workspace</a>
 
   <!-- Top App Navigation & Actions -->
   <header class="app-header">
     <div class="header-left">
       <div class="brand-section">
         <span class="brand-title">LeanPlanner</span>
-        <span class="version-badge" title="LeanPlanner Revision 1.2">rev1.2</span>
+        <span class="version-badge" title="LeanPlanner Revision 1.1">rev1.1</span>
       </div>
       <input type="text" id="project-title-input" class="project-name-input" value="Commercial Building &amp; Facility Construction" title="Click to rename project" aria-label="Project title" />
     </div>
@@ -48,13 +47,6 @@
 
     <!-- Toolbar Controls -->
     <div class="toolbar-actions">
-      <div class="btn-group" role="group" aria-label="Undo and redo">
-        <button id="btn-undo" class="btn btn-icon-sm" title="Undo (Ctrl+Z)" disabled>↶</button>
-        <button id="btn-redo" class="btn btn-icon-sm" title="Redo (Ctrl+Y)" disabled>↷</button>
-      </div>
-
-      <span class="toolbar-sep" aria-hidden="true"></span>
-
       <button id="btn-calendar-toggle" class="btn" title="Toggle between 5-Day Work Week (skips weekends) and 7-Day Continuous Calendar">
         5-Day Week
       </button>
@@ -76,7 +68,7 @@
   </header>
 
   <!-- Main Split Layout -->
-  <main id="main-workspace" class="main-workspace">
+  <main class="main-workspace">
     <!-- Left Pane: WBS Spreadsheet (with pinned top toolbar) -->
     <section class="pane-left" id="left-pane">
       <div id="wbs-container" class="pane-fill"></div>
@@ -132,8 +124,6 @@
       </div>
     </div>
     <div class="shortcut-hints">
-      <span><kbd>Ctrl+Z</kbd> Undo</span>
-      <span><kbd>Ctrl+Y</kbd> Redo</span>
       <span><kbd>Alt+N</kbd> Task</span>
       <span><kbd>Alt+M</kbd> Milestone</span>
       <span><kbd>Alt+S</kbd> Section</span>
@@ -142,16 +132,12 @@
     </div>
   </footer>
 
-  <!-- Modal Dialog Mount -->
-  <div id="modal-root" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
-
   <!-- Notification Toasts -->
   <div id="toast-container"></div>
 
   <!-- Portable Zero-Install Scripts -->
   <script src="src/lib/calendar.js"></script>
   <script src="src/lib/scheduler.js"></script>
-  <script src="src/lib/history.js"></script>
   <script src="src/lib/storage.js"></script>
   <script src="src/lib/pdf-export.js"></script>
   <script src="src/components/wbs-table.js"></script>
