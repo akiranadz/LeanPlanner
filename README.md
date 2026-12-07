@@ -1,12 +1,19 @@
-# LeanPlanner (`rev1.1`)
+# LeanPlanner (`rev1.2`)
 
 > **A zero-install, lightweight core planning engine inspired by Microsoft Project & Oracle Primavera P6.**
 
 LeanPlanner delivers the high-value core functions of enterprise planning platforms—**WBS Timeline, Finish-to-Start (FS) Dependencies, Critical Path Method (CPM), Planned vs. Actual Dual-Bar Tracking, and 5-Day/7-Day Calendar Modes**—without the installation barriers, enterprise cost codes, or license servers.
 
-### What's New in `rev1.1`
+### What's New in `rev1.2`
+- **50-Step Undo & Redo History:** Dedicated Undo/Redo icon controls in the top navbar plus `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) keyboard shortcuts covering up to 50 steps of task edits, WBS restructuring, project renames, and calendar switches.
+- **Customizable WBS Column Filter Dropdown:** Replaces the binary `All Cols` / `Core Cols` toggle with a multi-select **Columns** filter menu featuring individual column checkboxes (`Type`, `Duration`, `Predecessors`, `Plan Start`, `Plan End`, `Actual Start`, `Actual End`, `% Done`, `Slip`, `Float`, `Actions`), quick presets (`All`, `Core`, `Tracking`, `Minimal`), automatic table width scaling, and `localStorage` persistence.
+- **Drag-and-Drop Row Reordering:** Every row now has a left-hand 2×3 dotted drag handle to smoothly drag tasks, milestones, or entire summary sections (with nested children) anywhere in the schedule, with blue drop insertion lines, automatic predecessor remapping, and full Undo/Redo support.
+- **Interactive Quick Tour & Navbar Menus:** First-visit 6-step spotlight tutorial (relaunchable anytime from **About ▾**) covering task authoring, WBS section levels/colors, drag reordering, dependencies, column filters, Gantt/CPM, and exports, alongside grouped **Export ▾** and **About ▾** dropdown menus.
+- **Memory & Large-Schedule Optimization:** Compact history & `localStorage` snapshots (stripping recomputable CPM fields with FNV-1a hash deduplication), delegated WBS/Gantt event listeners, batched SVG grid paths, and automatic row virtual scrolling above 80 rows (~98% fewer mounted DOM/SVG nodes on 1,200-task schedules).
+
+### Previous (`rev1.1`)
 - **Pinned WBS Authoring Toolbar & Inline Insert:** `+ Task`, `◆ Milestone`, and `+ Section` are permanently pinned at the top of the WBS pane (`Alt+N` / `Alt+M` / `Alt+S`), plus per-row `+` insert-below and `↑`/`↓` reorder actions with automatic numeric predecessor remapping.
-- **Responsive Viewport & Pane Scaling:** Wrap-safe header toolbar, flex-driven workspace sizing (`100dvh`), live `window.resize` resync, `All Cols` / `Core Cols` toggle, and **Row Density** presets (`S` 36px / `M` 44px / `L` 54px).
+- **Responsive Viewport & Pane Scaling:** Wrap-safe header toolbar, flex-driven workspace sizing (`100dvh`), live `window.resize` resync, and **Row Density** presets (`S` 36px / `M` 44px / `L` 54px).
 - **Sticky Gantt Timeline Header & Cursor-Centered Zoom:** Date scale stays fixed while scrolling vertically, `Ctrl+Wheel` / `+` / `−` zoom stays anchored to the cursor, multi-year projects auto-fit on load with safe SVG width caps, and the legend sits in a non-overlapping bottom status bar.
 
 ---
@@ -53,6 +60,11 @@ LeanPlanner delivers the high-value core functions of enterprise planning platfo
    node tests/unit/test_hierarchy.js
    node tests/unit/test_zoom.js
    node tests/unit/test_pdf_export.js
+   node tests/unit/test_history.js
+   node tests/unit/test_columns.js
+   node tests/unit/test_reorder.js
+   node tests/unit/test_memory_opt.js
+   node tests/unit/test_tutorial.js
    ```
 4. **Cloud / Static Web Deployment:**
    - **Vercel:** Run `vercel` or connect git repository (configured via `vercel.json` with security headers and caching).

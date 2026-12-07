@@ -13,12 +13,16 @@
     comfortable: 54
   };
   const DENSITY_STORAGE_KEY = 'leanplanner_ui_density_v1';
+  const COLUMNS_STORAGE_KEY = 'leanplanner_wbs_columns_v1';
+  const MAX_HISTORY_STEPS = 50;
 
   let currentProject = null;
   let evaluatedSchedule = null;
   let wbsTable = null;
   let ganttChart = null;
   let pdfExportManager = null;
+  const historyManager = typeof HistoryManager === 'function' ? new HistoryManager(MAX_HISTORY_STEPS) : null;
+  const tutorialManager = typeof TutorialManager === 'function' ? new TutorialManager() : null;
 
   document.addEventListener('DOMContentLoaded', initApp);
 
@@ -28,6 +32,7 @@
     document.documentElement.style.setProperty('--row-height', `${initialRowHeight}px`);
 
     // 1. Initialize UI components
+    const savedColumns = loadSavedColumns();
     wbsTable = new WBSTableComponent('wbs-container', {
       onTaskChange: handleTasksUpdated,
       onAddTask: handleAddTask,
@@ -35,10 +40,15 @@
       onIndentTask: handleIndentTask,
       onOutdentTask: handleOutdentTask,
       onMoveTask: handleMoveTask,
+      onReorderTask: handleReorderTask,
       onToggleCollapse: handleToggleCollapse,
-      onDensityChange: handleDensityChange
+      onDensityChange: handleDensityChange,
+      onColumnsChange: handleColumnsChange
     });
     wbsTable.setDensity(savedDensity);
+    if (savedColumns) {
+      wbsTable.setVisibleColumns(savedColumns);
+    }
 
     ganttChart = new GanttComponent('gantt-container', {
       zoom: 'fit',
@@ -74,6 +84,11 @@
     } else {
       loadProjectState(StorageManager.getDemoProject());
     }
+
+    // 5. Launch first-visit guided tour once layout settles
+    if (tutorialManager && tutorialManager.shouldAutoStart()) {
+      requestAnimationFrame(() => tutorialManager.start(0));
+    }
   }
 
   function loadSavedDensity() {
@@ -97,16 +112,46 @@
     }
   }
 
+  function loadSavedColumns() {
+    try {
+      const raw = localStorage.getItem(COLUMNS_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    } catch (e) {
+      // ignore storage access errors
+    }
+    return null;
+  }
+
+  function handleColumnsChange(visibleColumns) {
+    try {
+      localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(visibleColumns));
+    } catch (e) {
+      // ignore storage errors
+    }
+  }
+
   function setupToolbar() {
     const nameInput = document.getElementById('project-title-input');
     if (nameInput) {
       nameInput.addEventListener('change', (e) => {
         if (currentProject) {
-          currentProject.project.name = e.target.value.trim() || 'Untitled Project';
+          const nextName = e.target.value.trim() || 'Untitled Project';
+          currentProject.project.name = nextName;
+          e.target.value = nextName;
+          e.target.defaultValue = nextName;
           saveAndRefresh(false);
         }
       });
     }
+
+    // Undo / Redo Buttons
+    const btnUndo = document.getElementById('btn-undo');
+    if (btnUndo) btnUndo.addEventListener('click', handleUndo);
+
+    const btnRedo = document.getElementById('btn-redo');
+    if (btnRedo) btnRedo.addEventListener('click', handleRedo);
 
     // Calendar Toggle Button
     const btnCalendar = document.getElementById('btn-calendar-toggle');
@@ -155,9 +200,26 @@
       });
     });
 
-    // Global Keyboard Shortcuts: Zoom (Ctrl +/-/0) & Quick Authoring (Alt+N/M/S)
+    // Global Keyboard Shortcuts: Undo/Redo (Ctrl+Z/Y), Zoom (Ctrl +/-/0) & Quick Authoring (Alt+N/M/S)
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !e.altKey) {
+          if (isEditingDirtyTextField(e.target)) return;
+          e.preventDefault();
+          if (e.shiftKey) {
+            handleRedo();
+          } else {
+            handleUndo();
+          }
+          return;
+        }
+        if (key === 'y' && !e.shiftKey && !e.altKey) {
+          if (isEditingDirtyTextField(e.target)) return;
+          e.preventDefault();
+          handleRedo();
+          return;
+        }
         if (e.key === '+' || e.key === '=') {
           e.preventDefault();
           ganttChart.zoomIn();
@@ -211,7 +273,7 @@
               name: 'New Project Schedule',
               calendarType: '5-day',
               projectStartDate: today,
-              version: '1.1.0',
+              version: '1.2.0',
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString()
             },
@@ -234,14 +296,21 @@
       });
     }
 
-    // Save JSON
+    // Save / Export JSON helper
+    function downloadProjectJSON() {
+      if (!currentProject) return;
+      StorageManager.exportToJSON(currentProject);
+      showToast('Project file (.plan.json) downloaded.');
+    }
+
     const btnSaveJSON = document.getElementById('btn-save-json');
     if (btnSaveJSON) {
-      btnSaveJSON.addEventListener('click', () => {
-        if (!currentProject) return;
-        StorageManager.exportToJSON(currentProject);
-        showToast('Project file (.plan.json) downloaded.');
-      });
+      btnSaveJSON.addEventListener('click', downloadProjectJSON);
+    }
+
+    const btnExportJSON = document.getElementById('btn-export-json');
+    if (btnExportJSON) {
+      btnExportJSON.addEventListener('click', downloadProjectJSON);
     }
 
     // Open JSON File Picker
@@ -273,6 +342,104 @@
         showToast('Schedule spreadsheet (.csv) exported.');
       });
     }
+
+    // Navbar Dropdown Menus (Export & About)
+    setupNavDropdowns();
+  }
+
+  function setupNavDropdowns() {
+    const dropdowns = Array.from(document.querySelectorAll('.nav-dropdown')).map(container => ({
+      container,
+      btn: container.querySelector('.btn-nav-dropdown'),
+      menu: container.querySelector('.nav-dropdown-menu')
+    })).filter(item => item.btn && item.menu);
+
+    if (!dropdowns.length) return;
+
+    let openItem = null;
+
+    function positionMenu(item) {
+      const rect = item.btn.getBoundingClientRect();
+      const menuRect = item.menu.getBoundingClientRect();
+      const menuWidth = menuRect.width || 260;
+      const menuHeight = menuRect.height || 220;
+
+      let left = rect.right - menuWidth;
+      left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
+
+      let top = rect.bottom + 5;
+      if (top + menuHeight > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - menuHeight - 5);
+      }
+
+      item.menu.style.left = `${Math.round(left)}px`;
+      item.menu.style.top = `${Math.round(top)}px`;
+    }
+
+    function closeAll(restoreFocus = false) {
+      if (!openItem) return;
+      const prevBtn = openItem.btn;
+      openItem.menu.hidden = true;
+      openItem.btn.setAttribute('aria-expanded', 'false');
+      openItem.btn.classList.remove('is-open');
+      openItem = null;
+      if (restoreFocus && prevBtn) prevBtn.focus();
+    }
+
+    function openMenu(item) {
+      if (openItem && openItem !== item) closeAll(false);
+      if (wbsTable && wbsTable.closeColumnMenu) wbsTable.closeColumnMenu();
+      item.menu.hidden = false;
+      item.btn.setAttribute('aria-expanded', 'true');
+      item.btn.classList.add('is-open');
+      openItem = item;
+      positionMenu(item);
+    }
+
+    dropdowns.forEach(item => {
+      item.btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (openItem === item) {
+          closeAll(false);
+        } else {
+          openMenu(item);
+        }
+      });
+
+      item.menu.addEventListener('click', (e) => {
+        if (e.target.closest('.nav-menu-item') || e.target.closest('#btn-start-tour')) {
+          closeAll(false);
+        } else {
+          e.stopPropagation();
+        }
+      });
+    });
+
+    const btnStartTour = document.getElementById('btn-start-tour');
+    if (btnStartTour && tutorialManager) {
+      btnStartTour.addEventListener('click', () => {
+        closeAll(false);
+        if (wbsTable && wbsTable.closeColumnMenu) wbsTable.closeColumnMenu();
+        tutorialManager.start(0);
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!openItem) return;
+      if (!openItem.container.contains(e.target)) {
+        closeAll(false);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && openItem) {
+        closeAll(true);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (openItem) positionMenu(openItem);
+    });
   }
 
   function setupSplitResizer() {
@@ -373,17 +540,90 @@
     }, { passive: true });
   }
 
+  function isEditingDirtyTextField(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') {
+      return el.value !== el.defaultValue;
+    }
+    if (tag === 'INPUT') {
+      const type = (el.type || 'text').toLowerCase();
+      if (['text', 'search', 'number', 'url', 'email', 'password'].includes(type)) {
+        return el.value !== el.defaultValue;
+      }
+    }
+    return Boolean(el.isContentEditable);
+  }
+
+  function syncProjectHeaderUI() {
+    if (!currentProject || !currentProject.project) return;
+    const nameInput = document.getElementById('project-title-input');
+    const title = currentProject.project.name || 'Untitled Project';
+    if (nameInput) {
+      nameInput.value = title;
+      nameInput.defaultValue = title;
+    }
+    updateCalendarButtonUI(currentProject.project.calendarType || '5-day');
+  }
+
+  function updateHistoryButtonsUI() {
+    const btnUndo = document.getElementById('btn-undo');
+    const btnRedo = document.getElementById('btn-redo');
+    const status = historyManager
+      ? historyManager.getStatus()
+      : { canUndo: false, canRedo: false, undoCount: 0, redoCount: 0, maxSteps: MAX_HISTORY_STEPS };
+
+    if (btnUndo) {
+      btnUndo.disabled = !status.canUndo;
+      btnUndo.title = status.canUndo
+        ? `Undo (Ctrl+Z) — ${status.undoCount} ${status.undoCount === 1 ? 'step' : 'steps'} available`
+        : 'Undo (Ctrl+Z) — Nothing to undo';
+    }
+    if (btnRedo) {
+      btnRedo.disabled = !status.canRedo;
+      btnRedo.title = status.canRedo
+        ? `Redo (Ctrl+Y / Ctrl+Shift+Z) — ${status.redoCount} ${status.redoCount === 1 ? 'step' : 'steps'} available`
+        : 'Redo (Ctrl+Y / Ctrl+Shift+Z) — Nothing to redo';
+    }
+  }
+
+  function applyHistoryState(restoredState, actionLabel) {
+    if (!restoredState) return;
+    currentProject = restoredState;
+    syncProjectHeaderUI();
+    saveAndRefresh(true, { recordHistory: false });
+    updateHistoryButtonsUI();
+
+    const status = historyManager ? historyManager.getStatus() : null;
+    const remaining = status
+      ? (actionLabel === 'Undone' ? status.undoCount : status.redoCount)
+      : 0;
+    showToast(`${actionLabel} (${remaining} ${remaining === 1 ? 'step' : 'steps'} remaining)`);
+  }
+
+  function handleUndo() {
+    if (!historyManager || !historyManager.canUndo()) return;
+    const prevState = historyManager.undo();
+    applyHistoryState(prevState, 'Undone');
+  }
+
+  function handleRedo() {
+    if (!historyManager || !historyManager.canRedo()) return;
+    const nextState = historyManager.redo();
+    applyHistoryState(nextState, 'Redone');
+  }
+
   function loadProjectState(projectData) {
     currentProject = JSON.parse(JSON.stringify(projectData));
     if (wbsTable) wbsTable.setSelectedTask(null);
 
-    const nameInput = document.getElementById('project-title-input');
-    if (nameInput) {
-      nameInput.value = currentProject.project.name || 'Untitled Project';
-    }
+    syncProjectHeaderUI();
+    saveAndRefresh(true, { recordHistory: false });
 
-    updateCalendarButtonUI(currentProject.project.calendarType || '5-day');
-    saveAndRefresh(true);
+    if (historyManager) {
+      historyManager.reset(currentProject);
+    }
+    updateHistoryButtonsUI();
 
     if (ganttChart) {
       ganttChart.autoFitForSchedule();
@@ -552,6 +792,24 @@
     if (wbsTable) wbsTable.setSelectedTask(taskId);
   }
 
+  function handleReorderTask(sourceId, targetId, position) {
+    if (!currentProject || !WBSTableComponent || !WBSTableComponent.reorderTasks) return;
+    const oldRowMap = SchedulerEngine.snapshotRowMap(currentProject.tasks);
+    const result = WBSTableComponent.reorderTasks(currentProject.tasks, sourceId, targetId, position);
+    if (!result) return;
+
+    currentProject.tasks = result.tasks;
+    SchedulerEngine.remapPredecessors(currentProject.tasks, oldRowMap);
+
+    saveAndRefresh(true);
+    if (wbsTable) wbsTable.setSelectedTask(sourceId);
+
+    const label = result.movedCount > 1
+      ? `Moved section (${result.movedCount} rows) to row #${result.insertIdx + 1}`
+      : `Moved row to #${result.insertIdx + 1}`;
+    showToast(label);
+  }
+
   function handleIndentTask(taskId) {
     if (!currentProject) return;
     const task = currentProject.tasks.find(t => t.id === taskId);
@@ -594,17 +852,18 @@
   }
 
   function handleGanttTaskClick(task) {
-    if (wbsTable) wbsTable.setSelectedTask(task.id);
-    const row = document.querySelector(`tr[data-task-id="${task.id}"]`);
-    if (row) {
-      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      row.style.outline = '2px solid #2563eb';
-      setTimeout(() => { row.style.outline = ''; }, 1400);
+    if (!task) return;
+    if (wbsTable && wbsTable.scrollToTask) {
+      wbsTable.scrollToTask(task.id, { center: true, smooth: true, highlight: true });
+      const wbsEl = document.querySelector('.wbs-table-wrapper');
+      const ganttEl = document.querySelector('.gantt-wrapper');
+      if (wbsEl && ganttEl) ganttEl.scrollTop = wbsEl.scrollTop;
     }
   }
 
-  function saveAndRefresh(recomputeSchedule) {
+  function saveAndRefresh(recomputeSchedule, options = {}) {
     if (!currentProject) return;
+    const shouldRecordHistory = options.recordHistory !== false;
     currentProject.project.updatedAt = new Date().toISOString();
 
     if (recomputeSchedule) {
@@ -619,6 +878,11 @@
       } else {
         currentProject.tasks = evaluatedSchedule.tasks;
       }
+    }
+
+    if (shouldRecordHistory && historyManager) {
+      historyManager.push(currentProject);
+      updateHistoryButtonsUI();
     }
 
     StorageManager.saveToLocalStorage(currentProject);

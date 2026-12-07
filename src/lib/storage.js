@@ -13,6 +13,30 @@
   'use strict';
 
   const STORAGE_KEY = 'leanplanner_active_project_v1';
+  const DERIVED_STORAGE_KEYS = new Set([
+    'earlyStart', 'earlyFinish', 'lateStart', 'lateFinish',
+    'totalFloat', 'isCritical', 'forecastStart', 'forecastFinish',
+    'varianceDays', 'status', 'rowNumber'
+  ]);
+
+  function compactForStorage(projectData) {
+    if (!projectData || typeof projectData !== 'object') return projectData;
+    if (!Array.isArray(projectData.tasks)) return projectData;
+    return Object.assign({}, projectData, {
+      tasks: projectData.tasks.map(task => {
+        if (!task || typeof task !== 'object') return task;
+        const out = {};
+        const keys = Object.keys(task);
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          if (!DERIVED_STORAGE_KEYS.has(k) && task[k] !== undefined) {
+            out[k] = task[k];
+          }
+        }
+        return out;
+      })
+    });
+  }
 
   // Compact schema: [id, name, type, lvl, dur, pStart, pFinish, aStart, aFinish, pred, pct]
   const DEMO_TASKS_DATA = [
@@ -88,7 +112,7 @@
   function saveToLocalStorage(projectData) {
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(projectData));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(compactForStorage(projectData)));
         return true;
       }
     } catch (e) {
@@ -174,6 +198,7 @@
 
   return {
     getDemoProject,
+    compactForStorage,
     saveToLocalStorage,
     loadFromLocalStorage,
     exportToJSON,

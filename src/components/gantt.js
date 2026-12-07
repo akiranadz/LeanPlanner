@@ -20,6 +20,25 @@
   const HEADER_HEIGHT = 52;
   const BOTTOM_SPACER = 24;
   const LABEL_RIGHT_PAD = 220;
+  const VIRTUAL_THRESHOLD = 80;
+  const VIRTUAL_OVERSCAN = 10;
+
+  function computeVirtualWindow(totalRows, scrollTop, viewportHeight, rowHeight, overscan = VIRTUAL_OVERSCAN, threshold = VIRTUAL_THRESHOLD) {
+    if (!totalRows || totalRows <= 0) {
+      return { startIndex: 0, endIndex: 0, isVirtualized: false };
+    }
+    if (totalRows <= threshold || !viewportHeight || viewportHeight <= 0) {
+      return { startIndex: 0, endIndex: totalRows, isVirtualized: false };
+    }
+    const safeRowHeight = Math.max(20, rowHeight || DEFAULT_ROW_HEIGHT);
+    const firstVisible = Math.max(0, Math.floor(Math.max(0, scrollTop || 0) / safeRowHeight));
+    const visibleCount = Math.ceil(viewportHeight / safeRowHeight);
+    return {
+      startIndex: Math.max(0, firstVisible - overscan),
+      endIndex: Math.min(totalRows, firstVisible + visibleCount + overscan),
+      isVirtualized: true
+    };
+  }
   const MAX_SVG_WIDTH = 28000;
   const MIN_DAY_WIDTH = 0.5;
   const MAX_DAY_WIDTH = 80;
@@ -75,12 +94,21 @@
       }, options);
 
       this.tasks = [];
+      this.visibleTasks = [];
+      this.taskById = new Map();
+      this.hoveredTaskId = null;
       this.calendarType = '5-day';
       this.startDate = null;
       this.endDate = null;
       this.rowHeight = this.options.rowHeight || DEFAULT_ROW_HEIGHT;
       this.dayWidth = DAY_WIDTH_PRESETS[this.options.zoom] || 12;
       this.totalDays = 0;
+      this.cachedTotalWidth = 0;
+      this.cachedBodyHeight = 0;
+      this.windowGridLayer = null;
+      this.windowContentLayer = null;
+      this.virtualRange = { startIndex: 0, endIndex: 0, isVirtualized: false };
+      this.virtualScrollRaf = null;
 
       this.initDOM();
     }
@@ -112,6 +140,65 @@
           this.zoomByFactor(factor, e.clientX);
         }
       }, { passive: false });
+
+      this.bindDelegatedBarEvents();
+      this.bindVirtualScrollEvents();
+    }
+
+    bindVirtualScrollEvents() {
+      if (!this.wrapper) return;
+      this.wrapper.addEventListener('scroll', () => {
+        if (this.visibleTasks.length <= VIRTUAL_THRESHOLD) return;
+        if (this.virtualScrollRaf) return;
+        this.virtualScrollRaf = requestAnimationFrame(() => {
+          this.virtualScrollRaf = null;
+          this.renderVisibleWindow(false);
+        });
+      }, { passive: true });
+    }
+
+    bindDelegatedBarEvents() {
+      if (!this.svg) return;
+
+      this.svg.addEventListener('mouseover', (e) => {
+        const group = e.target.closest('.task-bar-group[data-task-id]');
+        if (!group) return;
+        const taskId = group.getAttribute('data-task-id');
+        if (taskId === this.hoveredTaskId) return;
+        const task = this.taskById.get(taskId);
+        if (!task) return;
+        this.hoveredTaskId = taskId;
+        this.showTooltip(e, task);
+      });
+
+      this.svg.addEventListener('mousemove', (e) => {
+        if (!this.hoveredTaskId) return;
+        this.moveTooltip(e);
+      });
+
+      this.svg.addEventListener('mouseout', (e) => {
+        if (!this.hoveredTaskId) return;
+        const nextGroup = e.relatedTarget && e.relatedTarget.closest
+          ? e.relatedTarget.closest('.task-bar-group[data-task-id]')
+          : null;
+        if (nextGroup && nextGroup.getAttribute('data-task-id') === this.hoveredTaskId) return;
+        this.hoveredTaskId = null;
+        this.hideTooltip();
+      });
+
+      this.svg.addEventListener('mouseleave', () => {
+        if (!this.hoveredTaskId) return;
+        this.hoveredTaskId = null;
+        this.hideTooltip();
+      });
+
+      this.svg.addEventListener('click', (e) => {
+        if (!this.options.onTaskClick) return;
+        const group = e.target.closest('.task-bar-group[data-task-id]');
+        if (!group) return;
+        const task = this.taskById.get(group.getAttribute('data-task-id'));
+        if (task) this.options.onTaskClick(task);
+      });
     }
 
     getScrollElement() {
@@ -250,6 +337,10 @@
 
     updateData(tasks, calendarType) {
       this.tasks = tasks || [];
+      this.taskById = new Map();
+      for (let i = 0; i < this.tasks.length; i++) {
+        this.taskById.set(this.tasks[i].id, this.tasks[i]);
+      }
       this.calendarType = calendarType || '5-day';
       this.calculateTimeBounds();
       if (this.options.zoom === 'fit') {
@@ -312,9 +403,11 @@
     render() {
       if (!this.svg || typeof document === 'undefined') return;
 
-      const visibleTasks = getVisibleTasks(this.tasks);
+      this.visibleTasks = getVisibleTasks(this.tasks);
       const totalWidth = this.computeCanvasWidth();
-      const bodyHeight = Math.max(1, visibleTasks.length) * this.rowHeight + BOTTOM_SPACER;
+      const bodyHeight = Math.max(1, this.visibleTasks.length) * this.rowHeight + BOTTOM_SPACER;
+      this.cachedTotalWidth = totalWidth;
+      this.cachedBodyHeight = bodyHeight;
 
       // 1. Render Sticky Header SVG (lives inside .gantt-wrapper with position: sticky; top: 0)
       if (this.headerSticky) {
@@ -331,13 +424,46 @@
       // 2. Render Scrollable Body SVG (starts at y = 0 to lock 1:1 with WBS tbody)
       this.svg.setAttribute('width', totalWidth);
       this.svg.setAttribute('height', bodyHeight);
-      this.svg.innerHTML = '';
+      this.svg.textContent = '';
 
       this.appendDefs(this.svg);
-      this.renderGrid(totalWidth, bodyHeight, visibleTasks, 0, this.svg);
+
+      this.windowGridLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      this.windowGridLayer.setAttribute('class', 'gantt-window-grid');
+      this.svg.appendChild(this.windowGridLayer);
+
+      this.renderVerticalGrid(totalWidth, bodyHeight, 0, this.svg);
       this.renderTodayLine(bodyHeight, 0, this.svg, false);
-      this.renderDependencyLines(visibleTasks, 0, this.svg);
-      this.renderTaskBars(visibleTasks, 0, this.svg);
+
+      this.windowContentLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      this.windowContentLayer.setAttribute('class', 'gantt-window-content');
+      this.svg.appendChild(this.windowContentLayer);
+
+      this.renderVisibleWindow(true);
+    }
+
+    renderVisibleWindow(force = false) {
+      if (!this.windowGridLayer || !this.windowContentLayer) return;
+
+      const visibleTasks = this.visibleTasks;
+      const scrollTop = this.wrapper ? this.wrapper.scrollTop : 0;
+      const viewportHeight = this.wrapper ? this.wrapper.clientHeight : 0;
+      const win = computeVirtualWindow(visibleTasks.length, scrollTop, viewportHeight, this.rowHeight);
+
+      if (!force &&
+          win.isVirtualized === this.virtualRange.isVirtualized &&
+          win.startIndex === this.virtualRange.startIndex &&
+          win.endIndex === this.virtualRange.endIndex) {
+        return;
+      }
+
+      this.virtualRange = win;
+      this.windowGridLayer.textContent = '';
+      this.windowContentLayer.textContent = '';
+
+      this.renderRowGrid(this.cachedTotalWidth, visibleTasks, 0, this.windowGridLayer, win.startIndex, win.endIndex);
+      this.renderDependencyLines(visibleTasks, 0, this.windowContentLayer, win.startIndex, win.endIndex);
+      this.renderTaskBars(visibleTasks, 0, this.windowContentLayer, win.startIndex, win.endIndex);
     }
 
     appendDefs(targetSvg) {
@@ -356,13 +482,13 @@
       targetSvg.appendChild(defs);
     }
 
-    renderGrid(totalWidth, totalHeight, visibleTasks, yOffset = 0, targetSvg = this.svg) {
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.setAttribute('class', 'gantt-grid');
-
-      // Batch horizontal row dividers into 1 SVG path to minimize DOM nodes
+    renderRowGrid(totalWidth, visibleTasks, yOffset = 0, targetSvg = this.svg, startIndex = 0, endIndex = visibleTasks.length) {
+      const rowFillPaths = Object.create(null);
       let hLinesPath = '';
-      for (let i = 0; i < visibleTasks.length; i++) {
+      const from = Math.max(0, startIndex);
+      const to = Math.min(visibleTasks.length, endIndex);
+
+      for (let i = from; i < to; i++) {
         const t = visibleTasks[i];
         const y = yOffset + i * this.rowHeight;
         let rowFill = null;
@@ -375,18 +501,19 @@
         }
 
         if (rowFill) {
-          const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          rect.setAttribute('x', 0);
-          rect.setAttribute('y', y);
-          rect.setAttribute('width', totalWidth);
-          rect.setAttribute('height', this.rowHeight);
-          rect.setAttribute('fill', rowFill);
-          g.appendChild(rect);
+          rowFillPaths[rowFill] = (rowFillPaths[rowFill] || '') + `M0 ${y}h${totalWidth}v${this.rowHeight}h-${totalWidth}Z`;
         }
 
         const lineY = y + this.rowHeight;
         hLinesPath += `M0 ${lineY}H${totalWidth}`;
       }
+
+      Object.keys(rowFillPaths).forEach(fill => {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', rowFillPaths[fill]);
+        path.setAttribute('fill', fill);
+        targetSvg.appendChild(path);
+      });
 
       if (hLinesPath) {
         const hPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -394,11 +521,13 @@
         hPath.setAttribute('stroke', '#e2e8f0');
         hPath.setAttribute('stroke-width', '1');
         hPath.setAttribute('fill', 'none');
-        g.appendChild(hPath);
+        targetSvg.appendChild(hPath);
       }
+    }
 
-      // Batch vertical gridlines by color and merge adjacent Sat+Sun weekend bands
+    renderVerticalGrid(totalWidth, totalHeight, yOffset = 0, targetSvg = this.svg) {
       const vPaths = { '#f1f5f9': '', '#e2e8f0': '', '#cbd5e1': '' };
+      let weekendPath = '';
       const gridH = totalHeight - yOffset;
       const cur = new Date(this.startDate.getTime());
 
@@ -408,23 +537,12 @@
         const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
         if (isWeekend && this.calendarType === '5-day' && this.dayWidth >= 16) {
-          // Merge Saturday + Sunday into a single rect when Saturday is followed by Sunday
           if (dayOfWeek === 6 && d + 1 < this.totalDays) {
-            const weekendRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            weekendRect.setAttribute('x', x);
-            weekendRect.setAttribute('y', yOffset);
-            weekendRect.setAttribute('width', this.dayWidth * 2);
-            weekendRect.setAttribute('height', gridH);
-            weekendRect.setAttribute('fill', 'rgba(241, 245, 249, 0.75)');
-            g.appendChild(weekendRect);
+            const w = this.dayWidth * 2;
+            weekendPath += `M${x} ${yOffset}h${w}v${gridH}h-${w}Z`;
           } else if (dayOfWeek === 0 && d === 0) {
-            const weekendRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            weekendRect.setAttribute('x', x);
-            weekendRect.setAttribute('y', yOffset);
-            weekendRect.setAttribute('width', this.dayWidth);
-            weekendRect.setAttribute('height', gridH);
-            weekendRect.setAttribute('fill', 'rgba(241, 245, 249, 0.75)');
-            g.appendChild(weekendRect);
+            const w = this.dayWidth;
+            weekendPath += `M${x} ${yOffset}h${w}v${gridH}h-${w}Z`;
           }
         }
 
@@ -446,6 +564,14 @@
         cur.setDate(cur.getDate() + 1);
       }
 
+      if (weekendPath) {
+        const wPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        wPath.setAttribute('class', 'gantt-weekends');
+        wPath.setAttribute('d', weekendPath);
+        wPath.setAttribute('fill', 'rgba(241, 245, 249, 0.75)');
+        targetSvg.appendChild(wPath);
+      }
+
       Object.keys(vPaths).forEach(color => {
         if (!vPaths[color]) return;
         const vPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -453,9 +579,15 @@
         vPath.setAttribute('stroke', color);
         vPath.setAttribute('stroke-width', '1');
         vPath.setAttribute('fill', 'none');
-        g.appendChild(vPath);
+        targetSvg.appendChild(vPath);
       });
+    }
 
+    renderGrid(totalWidth, totalHeight, visibleTasks, yOffset = 0, targetSvg = this.svg, startIndex = 0, endIndex = visibleTasks.length) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'gantt-grid');
+      this.renderRowGrid(totalWidth, visibleTasks, yOffset, g, startIndex, endIndex);
+      this.renderVerticalGrid(totalWidth, totalHeight, yOffset, g);
       targetSvg.appendChild(g);
     }
 
@@ -741,7 +873,7 @@
       }
     }
 
-    renderDependencyLines(visibleTasks, yOffset = 0, targetSvg = this.svg) {
+    renderDependencyLines(visibleTasks, yOffset = 0, targetSvg = this.svg, startIndex = 0, endIndex = visibleTasks.length) {
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('class', 'gantt-dependencies');
 
@@ -752,6 +884,8 @@
       });
 
       const anchorRatio = 0.62;
+      const winStart = Math.max(0, startIndex);
+      const winEnd = Math.min(visibleTasks.length, endIndex);
 
       visibleTasks.forEach((succ, succIndex) => {
         if (!succ.predecessors) return;
@@ -765,6 +899,10 @@
           if (predEntry) {
             const pred = predEntry.task;
             const predIndex = predEntry.index;
+
+            if (Math.max(predIndex, succIndex) < winStart || Math.min(predIndex, succIndex) >= winEnd) {
+              return;
+            }
 
             const predEndX = this.dateToX(pred.forecastFinish || pred.plannedFinish) + this.dayWidth;
             const predY = yOffset + predIndex * this.rowHeight + this.rowHeight * anchorRatio;
@@ -801,7 +939,7 @@
       targetSvg.appendChild(g);
     }
 
-    renderTaskBars(visibleTasks, yOffset = 0, targetSvg = this.svg) {
+    renderTaskBars(visibleTasks, yOffset = 0, targetSvg = this.svg, startIndex = 0, endIndex = visibleTasks.length) {
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('class', 'gantt-bars');
 
@@ -812,23 +950,20 @@
       const actHeight = Math.max(12, Math.round(rh * 0.34));
       const fontSize = rh <= 38 ? '10' : '11';
 
-      visibleTasks.forEach((task, index) => {
+      const from = Math.max(0, startIndex);
+      const to = Math.min(visibleTasks.length, endIndex);
+
+      for (let index = from; index < to; index++) {
+        const task = visibleTasks[index];
         const rowY = yOffset + index * rh;
         const isCritical = this.options.highlightCritical && task.isCritical;
         const isDimmed = this.options.highlightCritical && !task.isCritical;
 
         const rowGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         rowGroup.setAttribute('class', `task-bar-group ${isCritical ? 'is-critical' : ''}`);
+        rowGroup.setAttribute('data-task-id', task.id);
         rowGroup.style.opacity = isDimmed ? '0.35' : '1';
         rowGroup.style.cursor = 'pointer';
-
-        rowGroup.addEventListener('mouseenter', (e) => this.showTooltip(e, task));
-        rowGroup.addEventListener('mousemove', (e) => this.moveTooltip(e));
-        rowGroup.addEventListener('mouseleave', () => this.hideTooltip());
-
-        if (this.options.onTaskClick) {
-          rowGroup.addEventListener('click', () => this.options.onTaskClick(task));
-        }
 
         if (task.isSummary) {
           const planStartX = this.dateToX(task.forecastStart || task.plannedStart);
@@ -969,7 +1104,7 @@
         }
 
         g.appendChild(rowGroup);
-      });
+      }
 
       targetSvg.appendChild(g);
     }
@@ -1087,6 +1222,8 @@
   GanttChart.DAY_WIDTH_PRESETS = DAY_WIDTH_PRESETS;
   GanttChart.MAX_SVG_WIDTH = MAX_SVG_WIDTH;
   GanttChart.escapeHtml = escapeHtml;
+  GanttChart.computeVirtualWindow = computeVirtualWindow;
+  GanttChart.VIRTUAL_THRESHOLD = VIRTUAL_THRESHOLD;
 
   return GanttChart;
 });

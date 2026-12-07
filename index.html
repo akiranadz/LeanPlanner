@@ -20,7 +20,7 @@
     <div class="header-left">
       <div class="brand-section">
         <span class="brand-title">LeanPlanner</span>
-        <span class="version-badge" title="LeanPlanner Revision 1.1">rev1.1</span>
+        <span class="version-badge" title="LeanPlanner Revision 1.2">rev1.2</span>
       </div>
       <input type="text" id="project-title-input" class="project-name-input" value="Commercial Building &amp; Facility Construction" title="Click to rename project" aria-label="Project title" />
     </div>
@@ -47,6 +47,23 @@
 
     <!-- Toolbar Controls -->
     <div class="toolbar-actions">
+      <div class="btn-group history-controls" role="group" aria-label="Undo and redo history">
+        <button type="button" id="btn-undo" class="btn btn-icon-history" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14L4 9l5-5"/>
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>
+          </svg>
+        </button>
+        <button type="button" id="btn-redo" class="btn btn-icon-history" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 14l5-5-5-5"/>
+            <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>
+          </svg>
+        </button>
+      </div>
+
+      <span class="toolbar-sep" aria-hidden="true"></span>
+
       <button id="btn-calendar-toggle" class="btn" title="Toggle between 5-Day Work Week (skips weekends) and 7-Day Continuous Calendar">
         5-Day Week
       </button>
@@ -61,8 +78,109 @@
       <button id="btn-new-project" class="btn" title="Create Blank Schedule">New</button>
       <button id="btn-open-json" class="btn" title="Open .plan.json file from your PC">Open</button>
       <button id="btn-save-json" class="btn btn-primary" title="Save .plan.json file to your PC">Save</button>
-      <button id="btn-export-csv" class="btn" title="Export schedule to Microsoft Excel CSV">CSV</button>
-      <button id="btn-export-pdf" class="btn" title="Export Executive P6/MSP Schedule PDF">PDF</button>
+
+      <div class="nav-dropdown" data-dropdown="export">
+        <button type="button" id="btn-export-menu" class="btn btn-nav-dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="export-dropdown-menu" title="Export schedule as PDF, CSV, or JSON">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Export</span>
+          <span class="nav-dropdown-caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="export-dropdown-menu" class="nav-dropdown-menu export-menu" role="menu" aria-label="Export options" hidden>
+          <div class="nav-dropdown-heading">Export Schedule</div>
+          <button type="button" id="btn-export-pdf" class="nav-menu-item" role="menuitem">
+            <span class="nav-menu-icon nav-menu-icon-pdf" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+            </span>
+            <span class="nav-menu-text">
+              <span class="nav-menu-label">Executive PDF</span>
+              <span class="nav-menu-desc">P6 / MSP contract vector schedule</span>
+            </span>
+          </button>
+          <button type="button" id="btn-export-csv" class="nav-menu-item" role="menuitem">
+            <span class="nav-menu-icon nav-menu-icon-csv" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <line x1="3" y1="9" x2="21" y2="9"/>
+                <line x1="3" y1="15" x2="21" y2="15"/>
+                <line x1="9" y1="3" x2="9" y2="21"/>
+              </svg>
+            </span>
+            <span class="nav-menu-text">
+              <span class="nav-menu-label">Excel CSV (.csv)</span>
+              <span class="nav-menu-desc">WBS, dates, variance &amp; CPM float</span>
+            </span>
+          </button>
+          <button type="button" id="btn-export-json" class="nav-menu-item" role="menuitem">
+            <span class="nav-menu-icon nav-menu-icon-json" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                <polyline points="17 21 17 13 7 13 7 21"/>
+                <polyline points="7 3 7 8 15 8"/>
+              </svg>
+            </span>
+            <span class="nav-menu-text">
+              <span class="nav-menu-label">Project File (.plan.json)</span>
+              <span class="nav-menu-desc">Portable local backup &amp; sharing</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="nav-dropdown" data-dropdown="about">
+        <button type="button" id="btn-about-menu" class="btn btn-nav-dropdown" aria-haspopup="dialog" aria-expanded="false" aria-controls="about-dropdown-menu" title="About LeanPlanner &amp; shortcuts">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="16" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12.01" y2="8"/>
+          </svg>
+          <span>About</span>
+          <span class="nav-dropdown-caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="about-dropdown-menu" class="nav-dropdown-menu about-menu" role="dialog" aria-label="About LeanPlanner" hidden>
+          <div class="about-header">
+            <div class="about-brand-row">
+              <span class="about-brand-name">LeanPlanner</span>
+              <span class="version-badge">rev1.2</span>
+            </div>
+            <p class="about-tagline">Zero-install portable WBS &amp; CPM Gantt planning engine.</p>
+          </div>
+          <div class="about-section">
+            <div class="about-section-title">What's New in rev1.2</div>
+            <ul class="about-list">
+              <li>50-step Undo &amp; Redo history in the top navbar</li>
+              <li>Multi-select WBS Column Filter &amp; quick presets</li>
+              <li>Drag-and-drop row &amp; section reordering</li>
+            </ul>
+          </div>
+          <div class="about-section">
+            <div class="about-section-title">Keyboard Shortcuts</div>
+            <div class="about-shortcuts-grid">
+              <span><kbd>Ctrl+Z</kbd> Undo</span>
+              <span><kbd>Ctrl+Y</kbd> Redo</span>
+              <span><kbd>Alt+N</kbd> Add Task</span>
+              <span><kbd>Alt+M</kbd> Milestone</span>
+              <span><kbd>Alt+S</kbd> Section</span>
+              <span><kbd>Ctrl+0</kbd> Fit View</span>
+              <span><kbd>Ctrl++</kbd> Zoom In</span>
+              <span><kbd>Ctrl+-</kbd> Zoom Out</span>
+            </div>
+          </div>
+          <div class="about-footer">
+            <button type="button" id="btn-start-tour" class="btn btn-accent about-tour-btn">Start Quick Tour</button>
+            <div class="about-offline-note">100% offline • No telemetry • Project data stays local</div>
+          </div>
+        </div>
+      </div>
+
       <input type="file" id="file-import-input" accept=".json,.plan.json" style="display:none;" />
     </div>
   </header>
@@ -124,6 +242,8 @@
       </div>
     </div>
     <div class="shortcut-hints">
+      <span><kbd>Ctrl+Z</kbd> Undo</span>
+      <span><kbd>Ctrl+Y</kbd> Redo</span>
       <span><kbd>Alt+N</kbd> Task</span>
       <span><kbd>Alt+M</kbd> Milestone</span>
       <span><kbd>Alt+S</kbd> Section</span>
@@ -139,9 +259,11 @@
   <script src="src/lib/calendar.js"></script>
   <script src="src/lib/scheduler.js"></script>
   <script src="src/lib/storage.js"></script>
+  <script src="src/lib/history.js"></script>
   <script src="src/lib/pdf-export.js"></script>
   <script src="src/components/wbs-table.js"></script>
   <script src="src/components/gantt.js"></script>
+  <script src="src/components/tutorial.js"></script>
   <script src="src/app/main.js"></script>
 </body>
 </html>
