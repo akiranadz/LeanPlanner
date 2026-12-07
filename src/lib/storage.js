@@ -64,7 +64,7 @@
         description: 'Multi-tiered commercial building construction schedule demonstrating Master and Child hierarchy, MEP sub-summaries, critical path analysis, and dual-bar variance tracking.',
         calendarType: '5-day',
         projectStartDate: '2026-10-27',
-        version: '1.0.0',
+        version: '1.2.0',
         createdAt: '2026-09-25T08:00:00Z',
         updatedAt: new Date().toISOString()
       },
@@ -109,31 +109,45 @@
     return null;
   }
 
-  function exportToJSON(projectData, filename) {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(projectData, null, 2));
-    const dlAnchor = document.createElement('a');
-    dlAnchor.setAttribute('href', dataStr);
-    dlAnchor.setAttribute('download', filename || `${(projectData.project.name || 'project').toLowerCase().replace(/\s+/g, '_')}.plan.json`);
-    document.body.appendChild(dlAnchor);
-    dlAnchor.click();
-    dlAnchor.remove();
+  function sanitizeFilename(name, fallback = 'project') {
+    const cleaned = String(name || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return cleaned || fallback;
   }
 
-  function exportToCSV(projectData, evaluatedTasks, filename) {
+  function serializeProjectJSON(projectData) {
+    return JSON.stringify(projectData, null, 2);
+  }
+
+  function csvEscape(value) {
+    if (value === null || value === undefined) return '';
+    const str = String(value);
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  function buildCSVContent(evaluatedTasks) {
     const headers = [
-      'WBS_ID', 'Row', 'Task_Name', 'Type', 'Duration_Days', 'Predecessors',
+      'WBS_ID', 'Row', 'WBS_Code', 'Task_Name', 'Type', 'Duration_Days', 'Predecessors',
       'Planned_Start', 'Planned_Finish', 'Actual_Start', 'Actual_Finish',
       'Percent_Complete', 'Forecast_Finish', 'Variance_Days', 'Total_Float',
       'Is_Critical', 'Status'
     ];
 
-    const rows = evaluatedTasks.map(t => [
-      `"${t.id || ''}"`,
+    const list = Array.isArray(evaluatedTasks) ? evaluatedTasks : [];
+    const rows = list.map(t => [
+      csvEscape(t.id || ''),
       t.rowNumber || '',
-      `"${(t.name || '').replace(/"/g, '""')}"`,
-      t.type || 'task',
+      csvEscape(t.wbs || ''),
+      csvEscape(t.name || ''),
+      csvEscape(t.type || 'task'),
       t.plannedDuration || 0,
-      `"${t.predecessors || ''}"`,
+      csvEscape(t.predecessors || ''),
       t.plannedStart || '',
       t.plannedFinish || '',
       t.actualStart || '',
@@ -143,17 +157,39 @@
       t.varianceDays || 0,
       t.totalFloat || 0,
       t.isCritical ? 'YES' : 'NO',
-      t.status || 'not_started'
+      csvEscape(t.status || 'not_started')
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    return '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
+  }
+
+  function triggerBlobDownload(content, mimeType, filename) {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || typeof Blob === 'undefined') {
+      return;
+    }
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', filename || `${(projectData.project.name || 'project').toLowerCase().replace(/\s+/g, '_')}_schedule.csv`);
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  function exportToJSON(projectData, filename) {
+    const jsonStr = serializeProjectJSON(projectData);
+    const baseName = sanitizeFilename(projectData && projectData.project && projectData.project.name, 'project');
+    triggerBlobDownload(jsonStr, 'application/json;charset=utf-8', filename || `${baseName}.plan.json`);
+    return jsonStr;
+  }
+
+  function exportToCSV(projectData, evaluatedTasks, filename) {
+    const csvContent = buildCSVContent(evaluatedTasks);
+    const baseName = sanitizeFilename(projectData && projectData.project && projectData.project.name, 'project');
+    triggerBlobDownload(csvContent, 'text/csv;charset=utf-8', filename || `${baseName}_schedule.csv`);
+    return csvContent;
   }
 
   function parseUploadedJSON(file, callback) {
@@ -176,6 +212,9 @@
     getDemoProject,
     saveToLocalStorage,
     loadFromLocalStorage,
+    sanitizeFilename,
+    serializeProjectJSON,
+    buildCSVContent,
     exportToJSON,
     exportToCSV,
     parseUploadedJSON

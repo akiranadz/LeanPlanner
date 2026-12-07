@@ -352,8 +352,8 @@
     const ganttW = totalW - tableW;
     const dayW = ganttW / totalTimelineDays;
 
-    // Table Column Widths: ID: 26, Name: 190, Duration: 40, Start: 52, Finish: 52 = 360 pt
-    const colW = { id: 26, name: 190, dur: 40, start: 52, finish: 52 };
+    // Table Column Widths: WBS: 34, Name: 182, Duration: 40, Start: 52, Finish: 52 = 360 pt
+    const colW = { id: 34, name: 182, dur: 40, start: 52, finish: 52 };
     const colX = {
       id: leftX,
       name: leftX + colW.id,
@@ -406,7 +406,7 @@
 
       // Table Column Header Labels
       doc.setFillColor(15, 23, 42);
-      doc.text('ID', colX.id + colW.id / 2, colHeaderY + 15, 7.5, 'F2', 'center');
+      doc.text('WBS', colX.id + colW.id / 2, colHeaderY + 15, 7.5, 'F2', 'center');
       doc.text('Task Name', colX.name + 6, colHeaderY + 15, 7.5, 'F2', 'left');
       doc.text('Duration', colX.dur + colW.dur / 2, colHeaderY + 15, 7.5, 'F2', 'center');
       doc.text('Start', colX.start + colW.start / 2, colHeaderY + 15, 7.5, 'F2', 'center');

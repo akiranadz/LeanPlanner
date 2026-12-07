@@ -137,6 +137,8 @@
       idMap.set(String(t.rowNumber), t);
     });
 
+    assignWbsCodes(tasks);
+
     // Detect summary tasks based on outline level or explicit type
     for (let i = 0; i < tasks.length; i++) {
       const current = tasks[i];
@@ -545,6 +547,127 @@
     return tasks;
   }
 
+  /**
+   * Auto-assign hierarchical WBS codes (e.g. "1", "1.1", "1.1.1") based on outline level.
+   */
+  function assignWbsCodes(tasks) {
+    if (!Array.isArray(tasks)) return tasks;
+    const counters = [];
+    for (let i = 0; i < tasks.length; i++) {
+      const t = tasks[i];
+      const lvl = typeof t.level === 'number' ? Math.max(0, t.level) : 0;
+      counters.length = lvl + 1;
+      for (let k = 0; k < lvl; k++) {
+        if (!counters[k]) counters[k] = 1;
+      }
+      counters[lvl] = (counters[lvl] || 0) + 1;
+      t.wbs = counters.join('.');
+    }
+    return tasks;
+  }
+
+  /**
+   * Return inclusive index range [start, end] covering a task and all its descendants.
+   */
+  function getSubtreeRange(tasks, index) {
+    if (!Array.isArray(tasks) || index < 0 || index >= tasks.length) return null;
+    const baseLevel = tasks[index].level || 0;
+    let end = index;
+    while (end + 1 < tasks.length && (tasks[end + 1].level || 0) > baseLevel) {
+      end++;
+    }
+    return { start: index, end, count: end - index + 1 };
+  }
+
+  /**
+   * Check whether taskId (and its subtree) can move up (-1) or down (+1) within its sibling scope.
+   */
+  function canMoveTask(tasks, taskId, delta) {
+    if (!Array.isArray(tasks) || !taskId || !delta) return false;
+    const idx = tasks.findIndex(t => t.id === taskId);
+    if (idx === -1) return false;
+    const range = getSubtreeRange(tasks, idx);
+    if (!range) return false;
+    const baseLevel = tasks[idx].level || 0;
+
+    if (delta < 0) {
+      if (idx <= 0) return false;
+      let target = idx - 1;
+      while (target > 0 && (tasks[target].level || 0) > baseLevel) {
+        target--;
+      }
+      return (tasks[target].level || 0) === baseLevel;
+    }
+
+    const afterIdx = range.end + 1;
+    if (afterIdx >= tasks.length) return false;
+    return (tasks[afterIdx].level || 0) >= baseLevel;
+  }
+
+  /**
+   * Move a task (and its full descendant subtree if summary) up (-1) or down (+1)
+   * across its sibling scope and remap numeric row-based predecessors.
+   */
+  function moveTaskSubtree(tasks, taskId, delta) {
+    if (!Array.isArray(tasks)) return { tasks: [], moved: false };
+    const list = tasks.slice();
+    if (!canMoveTask(list, taskId, delta)) {
+      return { tasks: list, moved: false };
+    }
+
+    const oldRowMap = snapshotRowMap(list);
+    const idx = list.findIndex(t => t.id === taskId);
+    const range = getSubtreeRange(list, idx);
+    const baseLevel = list[idx].level || 0;
+
+    if (delta < 0) {
+      let target = idx - 1;
+      while (target > 0 && (list[target].level || 0) > baseLevel) {
+        target--;
+      }
+      const block = list.splice(range.start, range.count);
+      list.splice(target, 0, ...block);
+    } else {
+      const afterIdx = range.end + 1;
+      const nextRange = getSubtreeRange(list, afterIdx);
+      const block = list.splice(range.start, range.count);
+      const insertAt = nextRange.end + 1 - range.count;
+      list.splice(insertAt, 0, ...block);
+    }
+
+    remapPredecessors(list, oldRowMap);
+    return { tasks: list, moved: true };
+  }
+
+  /**
+   * Delete a task and either remove its entire subtree ('subtree') or promote children ('promote'),
+   * then remap numeric row-based predecessors.
+   */
+  function deleteTaskSubtree(tasks, taskId, mode = 'subtree') {
+    if (!Array.isArray(tasks)) return { tasks: [], deletedCount: 0, promotedCount: 0 };
+    const list = tasks.map(t => Object.assign({}, t));
+    const idx = list.findIndex(t => t.id === taskId);
+    if (idx === -1) {
+      return { tasks: list, deletedCount: 0, promotedCount: 0 };
+    }
+
+    const oldRowMap = snapshotRowMap(list);
+    const range = getSubtreeRange(list, idx);
+
+    if (mode === 'promote' && range.count > 1) {
+      for (let j = range.start + 1; j <= range.end; j++) {
+        list[j].level = Math.max(0, (list[j].level || 0) - 1);
+      }
+      list.splice(range.start, 1);
+      remapPredecessors(list, oldRowMap);
+      return { tasks: list, deletedCount: 1, promotedCount: range.count - 1 };
+    }
+
+    list.splice(range.start, range.count);
+    remapPredecessors(list, oldRowMap);
+    return { tasks: list, deletedCount: range.count, promotedCount: 0 };
+  }
+
   return {
     parsePredecessors,
     formatPredecessors,
@@ -553,6 +676,11 @@
     getVisibleTasks,
     determineTaskStatus,
     snapshotRowMap,
-    remapPredecessors
+    remapPredecessors,
+    assignWbsCodes,
+    getSubtreeRange,
+    canMoveTask,
+    moveTaskSubtree,
+    deleteTaskSubtree
   };
 });
